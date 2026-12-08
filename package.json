@@ -1,0 +1,17 @@
+{
+  "name": "facturlens",
+  "version": "0.5.0",
+  "description": "Zero-upload EU B2B E-Invoice engine: EN 16931 Factur-X / ZUGFeRD 2.3 PDF/A-3, German XRechnung 3.0 & PEPPOL UBL 2.1 validator, generator, batch CSV converter, Cloudflare Worker API & MCP server.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "facturlens": "./bin/facturlens.mjs",
+    "facturlens-mcp": "./bin/facturlens-mcp.mjs"
+  },
+  "scripts": {
+    "test": "node tests/test_facturlens.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

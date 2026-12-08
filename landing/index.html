@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FacturLens v0.5 — Zero-Upload EU E-Invoice Validator, Auto-Repair &amp; Factur-X PDF/A-3 Generator</title>
+  <meta name="description" content="Validate, auto-repair, and generate EN 16931 compliant Factur-X / ZUGFeRD 2.3 hybrid PDF/A-3, German XRechnung 3.0, and PEPPOL UBL 2.1 e-invoices 100% locally in your browser, CLI, MCP, or Cloudflare Worker API." />
+  <style>
+    :root {
+      --paper: #f7f5f0;
+      --paper-2: #efece4;
+      --card: #ffffff;
+      --ink: #12151a;
+      --ink-dim: #4c535f;
+      --line: #d8d3c8;
+      --dark: #111418;
+      --dark-2: #181d24;
+      --dark-line: #2a313c;
+      --accent: #1d4ed8;
+      --accent-soft: #eff4ff;
+      --gold: #8c5e1a;
+      --gold-bright: #d49a3a;
+      --green: #16a34a;
+      --green-bg: rgba(22, 163, 74, 0.14);
+      --amber: #d97706;
+      --amber-bg: rgba(217, 119, 6, 0.16);
+      --red: #dc2626;
+      --red-bg: rgba(220, 38, 38, 0.16);
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+    header { border-bottom: 1px solid var(--line); background: var(--paper); position: sticky; top: 0; z-index: 20; }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--ink); letter-spacing: -0.02em; }
+    .brand-mark { width: 14px; height: 14px; background: var(--ink); border: 2px solid var(--gold-bright); display: inline-block; }
+    .nav-links { display: flex; align-items: center; gap: 20px; font-size: 13.5px; color: var(--ink-dim); flex-wrap: wrap; }
+    .nav-links a { color: var(--ink-dim); font-weight: 500; }
+    .nav-links a:hover { color: var(--ink); text-decoration: none; }
+
+    .hero { padding: 48px 0 28px; }
+    .kicker { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+    h1 { font-family: var(--serif); font-size: clamp(30px, 4.2vw, 44px); line-height: 1.14; letter-spacing: -0.02em; margin: 0 0 14px; max-width: 860px; font-weight: 700; }
+    .lead { font-size: 16.5px; color: var(--ink-dim); max-width: 780px; margin: 0 0 22px; }
+    .proof-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .proof-cell { background: var(--card); border: 1px solid var(--line); padding: 12px 14px; }
+    .proof-num { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--ink); }
+    .proof-lbl { font-size: 12.5px; color: var(--ink-dim); margin-top: 2px; }
+
+    /* Dark Compliance Workbench */
+    .wb { background: var(--dark); color: #e6ebf2; border: 1px solid #232933; border-radius: 4px; overflow: hidden; margin-bottom: 42px; }
+    .wb-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--dark-line); background: #0d1014; }
+    .wb-title { font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.05em; text-transform: uppercase; color: #f3f6fa; font-weight: 700; }
+    .wb-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .fl-tab { appearance: none; border: 1px solid var(--dark-line); background: var(--dark-2); color: #b7c2d0; font-family: var(--mono); font-size: 12px; padding: 7px 12px; border-radius: 3px; cursor: pointer; font-weight: 600; }
+    .fl-tab:hover { border-color: #495668; color: #fff; }
+    .fl-tab.active, .fl-tab[aria-selected="true"] { background: #1e293b; border-color: var(--gold-bright); color: #fff; }
+
+    .wb-body { padding: 18px; }
+    .drop-bar { border: 1px dashed #3d4859; background: #141920; padding: 14px 16px; border-radius: 3px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; transition: border-color 0.15s, background 0.15s; }
+    .drop-bar.drag-over { border-color: var(--gold-bright); background: #1b222c; }
+    .drop-copy { font-size: 13.5px; color: #d5dde7; }
+    .drop-copy strong { color: #fff; }
+    .sample-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn-sm { appearance: none; border: 1px solid #354050; background: #1b222c; color: #e2e8f0; font-family: var(--mono); font-size: 11.5px; padding: 6px 10px; border-radius: 3px; cursor: pointer; }
+    .btn-sm:hover { border-color: var(--gold-bright); color: #fff; }
+    .btn-sm.danger { border-color: rgba(220,38,38,0.55); color: #fca5a5; }
+    .btn-sm.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-sm.gold { background: var(--gold-bright); border-color: var(--gold-bright); color: #111418; font-weight: 700; }
+
+    .status-line { font-family: var(--mono); font-size: 12px; color: #6ee7b7; background: #0d1218; border: 1px solid var(--dark-line); padding: 8px 12px; border-radius: 3px; margin-bottom: 14px; }
+    .wb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 860px) { .wb-grid { grid-template-columns: 1fr; } }
+
+    .panel-lbl { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+    textarea#flInputText { width: 100%; min-height: 230px; background: #0c0f13; color: #dce4ee; border: 1px solid var(--dark-line); border-radius: 3px; padding: 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5; resize: vertical; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: var(--dark-2); border: 1px solid var(--dark-line); padding: 10px 12px; border-radius: 3px; }
+    .kpi-k { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; color: #94a3b8; }
+    .kpi-v { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 2px; color: #f8fafc; }
+    .kpi-v.pass { color: #4ade80; }
+    .kpi-v.fail { color: #f87171; }
+    .kpi-v.warn { color: #fbbf24; }
+
+    .findings-box { background: #0c0f13; border: 1px solid var(--dark-line); border-radius: 3px; padding: 10px 12px; max-height: 220px; overflow: auto; margin-bottom: 12px; font-size: 12.5px; }
+    .finding { border-left: 3px solid #64748b; padding: 6px 10px; margin-bottom: 8px; background: #141920; border-radius: 0 3px 3px 0; }
+    .finding.error { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.08); }
+    .finding.warning { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.08); }
+    .finding.ok { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
+    .badge { font-family: var(--mono); font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 2px; margin-right: 6px; display: inline-block; }
+    .badge-err { background: var(--red-bg); color: #fca5a5; }
+    .badge-warn { background: var(--amber-bg); color: #fcd34d; }
+    .badge-ok { background: var(--green-bg); color: #86efac; }
+
+    .summary-box { background: var(--dark-2); border: 1px solid var(--dark-line); border-radius: 3px; padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; overflow-x: auto; }
+    .summary-box table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+    .summary-box th, .summary-box td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--dark-line); }
+    .summary-box th { color: #94a3b8; font-weight: 600; }
+
+    .action-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--dark-line); }
+    pre.code-out { background: #0c0f13; border: 1px solid var(--dark-line); border-radius: 3px; padding: 12px; max-height: 240px; overflow: auto; font-family: var(--mono); font-size: 11.5px; color: #cbd5e1; margin: 12px 0 0; white-space: pre-wrap; word-break: break-word; }
+
+    /* Sections */
+    .band { padding: 42px 0; border-top: 1px solid var(--line); }
+    h2 { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; letter-spacing: -0.015em; }
+    .sec-sub { color: var(--ink-dim); font-size: 15px; margin: 0 0 22px; max-width: 740px; }
+    .tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+    .tool-card { display: block; background: var(--card); border: 1px solid var(--line); padding: 16px; border-radius: 3px; color: var(--ink); transition: border-color 0.15s; }
+    .tool-card:hover { border-color: var(--ink); text-decoration: none; }
+    .tool-tag { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+    .tool-title { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+    .tool-desc { font-size: 13px; color: var(--ink-dim); margin: 0; }
+
+    .api-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+    .api-card { background: var(--card); border: 1px solid var(--line); padding: 18px; border-radius: 3px; }
+    .api-card pre { background: var(--dark); color: #dce4ee; padding: 12px; border-radius: 3px; font-family: var(--mono); font-size: 11.5px; overflow: auto; margin: 10px 0 0; }
+
+    .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+    .plan { background: var(--card); border: 1px solid var(--line); padding: 24px; border-radius: 3px; display: flex; flex-direction: column; justify-content: space-between; }
+    .plan.featured { border: 2px solid var(--ink); }
+    .plan-tag { font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; color: var(--gold); }
+    .plan-price { font-family: var(--mono); font-size: 32px; font-weight: 700; margin: 8px 0 12px; }
+    .plan-price span { font-size: 13.5px; font-weight: 400; color: var(--ink-dim); }
+    .plan ul { padding-left: 18px; margin: 0 0 18px; color: var(--ink-dim); font-size: 14px; }
+    .plan li { margin-bottom: 6px; }
+    .btn { display: inline-block; font-family: var(--sans); font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: 3px; border: 1px solid var(--ink); cursor: pointer; text-align: center; }
+    .btn-dark { background: var(--ink); color: #fff; }
+    .btn-dark:hover { background: #262c36; text-decoration: none; }
+    .btn-outline { background: transparent; color: var(--ink); }
+    .btn-outline:hover { background: var(--paper-2); text-decoration: none; }
+
+    footer { border-top: 1px solid var(--line); padding: 26px 0 38px; font-size: 13px; color: var(--ink-dim); }
+    .foot-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./index.html"><span class="brand-mark"></span>FacturLens <span style="font-family:var(--mono);font-size:11px;color:var(--gold);font-weight:600;">v0.5</span></a>
+      <nav class="nav-links">
+        <a href="#workbench">Live Validator</a>
+        <a href="#tools">12 EU Tools</a>
+        <a href="#api">Worker API &amp; MCP</a>
+        <a href="#pricing">Pricing</a>
+        <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub (MIT)</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div class="kicker">EN 16931 · Factur-X / ZUGFeRD 2.3 PDF/A-3 · German XRechnung 3.0 · PEPPOL UBL 2.1 · 0 Bytes Uploaded</div>
+        <h1>Validate, auto-repair, and generate compliant EU B2B e-invoices — 100% locally in 5 seconds.</h1>
+        <p class="lead">
+          Never upload confidential client VAT numbers, IBANs, or revenue ledgers to random online invoice converters.
+          FacturLens extracts embedded <code>factur-x.xml</code> straight from binary PDF/A-3 files, enforces cent-exact EN 16931 &amp; XRechnung math rules (<code>BR-CO-15</code>, <code>BR-DE-15</code>, ISO 13616 IBAN Mod-97), auto-repairs broken invoices, and exports real hybrid PDF/A-3, XRechnung, and PEPPOL UBL 2.1 files offline.
+        </p>
+
+        <div class="proof-strip">
+          <div class="proof-cell">
+            <div class="proof-num">0 Bytes Uploaded</div>
+            <div class="proof-lbl">Pure zero-dep ESM engine runs offline in your browser</div>
+          </div>
+          <div class="proof-cell">
+            <div class="proof-num">Hybrid PDF/A-3b</div>
+            <div class="proof-lbl">Real visual PDF + embedded <code>/AF factur-x.xml</code> &amp; XMP</div>
+          </div>
+          <div class="proof-cell">
+            <div class="proof-num">EN 16931 · DE · FR</div>
+            <div class="proof-lbl"><code>BR-CO-15</code>, <code>BR-DE-15</code> Leitweg-ID, EU VAT &amp; IBAN Mod-97</div>
+          </div>
+          <div class="proof-cell">
+            <div class="proof-num">Browser + Worker + MCP</div>
+            <div class="proof-lbl">Static Pages, $0 Cloudflare Worker API, Node CLI &amp; stdio MCP</div>
+          </div>
+        </div>
+
+        <!-- 3-Step Interactive Compliance Workbench -->
+        <section id="workbench" class="wb" aria-label="FacturLens Offline Compliance Workbench">
+          <div class="wb-top">
+            <div class="wb-title">Offline EN 16931 Workbench · 3-Step Compliance Pipeline</div>
+            <div class="wb-tabs" role="tablist">
+              <button class="fl-tab active" type="button" role="tab" aria-selected="true" data-mode="validate">1. Validate &amp; Inspect</button>
+              <button class="fl-tab" type="button" role="tab" aria-selected="false" data-mode="generate">2. Auto-Fix &amp; Generate</button>
+              <button class="fl-tab" type="button" role="tab" aria-selected="false" data-mode="batch">3. Batch CSV Dry-Run</button>
+            </div>
+          </div>
+
+          <div class="wb-body">
+            <div id="flDropZone" class="drop-bar">
+              <div class="drop-copy">
+                <strong>Drop a Factur-X PDF/A-3, XRechnung/UBL XML, or Stripe/Shopify CSV</strong> — parsed locally in memory.
+                <input id="flFileInput" type="file" accept=".pdf,.xml,.csv,.txt" style="margin-left:10px;color:#cbd5e1;font-size:12px;" />
+              </div>
+              <div class="sample-row">
+                <button id="flSampleBroken" class="btn-sm danger" type="button">Broken XRechnung (Catch Bugs)</button>
+                <button id="flSampleFacturX" class="btn-sm" type="button">Valid Factur-X CII</button>
+                <button id="flSampleUbl" class="btn-sm" type="button">Valid PEPPOL UBL 2.1</button>
+                <button id="flSampleCsv" class="btn-sm" type="button">Stripe / Shopify CSV Batch</button>
+              </div>
+            </div>
+
+            <div id="flStatusBanner" class="status-line">Initializing offline EN 16931 engine…</div>
+
+            <div class="wb-grid">
+              <div>
+                <div class="panel-lbl">
+                  <span>Input XML / CSV (or drop binary PDF/A-3 above)</span>
+                  <span>100% client-side · deterministic</span>
+                </div>
+                <textarea id="flInputText" spellcheck="false" placeholder="Paste UN/CEFACT CII XML, PEPPOL UBL 2.1 XML, or Stripe/Shopify Orders CSV — or drop a Factur-X PDF/A-3 file above."></textarea>
+              </div>
+
+              <div>
+                <div class="kpi-grid">
+                  <div class="kpi"><div class="kpi-k">Compliance</div><div id="flKpiStatus" class="kpi-v">—</div></div>
+                  <div class="kpi"><div class="kpi-k">Errors</div><div id="flKpiErrors" class="kpi-v">0</div></div>
+                  <div class="kpi"><div class="kpi-k">Warnings</div><div id="flKpiWarnings" class="kpi-v">0</div></div>
+                  <div class="kpi"><div class="kpi-k">Grand Total</div><div id="flKpiTotal" class="kpi-v">—</div></div>
+                </div>
+
+                <div class="panel-lbl"><span>EN 16931 / XRechnung / IBAN Rule Findings</span></div>
+                <div id="flFindingsList" class="findings-box"></div>
+
+                <div class="panel-lbl"><span>Parsed Invoice Summary</span></div>
+                <div id="flSummaryView" class="summary-box"></div>
+              </div>
+            </div>
+
+            <div class="action-bar">
+              <button id="flBtnAutoFix" class="btn-sm gold" type="button">1-Click Auto-Fix EN 16931 Errors</button>
+              <button id="flBtnGenFacturX" class="btn-sm primary" type="button">Download Hybrid Factur-X PDF/A-3</button>
+              <button id="flBtnGenXRechnung" class="btn-sm" type="button">Download XRechnung 3.0 XML</button>
+              <button id="flBtnGenUbl" class="btn-sm" type="button">Download PEPPOL UBL 2.1 XML</button>
+              <button id="flBtnCopyReport" class="btn-sm" type="button">Copy Validation / Output</button>
+            </div>
+
+            <pre class="code-out"><code id="flOutputCode">Generated XML, dry-run batch preview, or Markdown compliance audit appears here.</code></pre>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="tools" class="band">
+      <div class="wrap">
+        <h2>12 Dedicated European E-Invoice Compliance Tools</h2>
+        <p class="sec-sub">Every utility below runs the exact same zero-dependency EN 16931 engine directly inside your browser tab — zero server upload, zero login, instant verification.</p>
+        <div class="tools-grid">
+          <a class="tool-card" href="./tools/xrechnung-validator.html">
+            <div class="tool-tag">Germany · B2G / B2B</div>
+            <div class="tool-title">XRechnung 3.0 Validator</div>
+            <p class="tool-desc">Check German BR-DE-15 Leitweg-ID, seller contact, SEPA IBAN, and EN 16931 math offline.</p>
+          </a>
+          <a class="tool-card" href="./tools/factur-x-validator.html">
+            <div class="tool-tag">France · EN 16931</div>
+            <div class="tool-title">Factur-X PDF/A-3 Validator</div>
+            <p class="tool-desc">Drop a hybrid Factur-X PDF/A-3 or CII XML to extract embedded XML and audit all BT rules.</p>
+          </a>
+          <a class="tool-card" href="./tools/zugferd-generator.html">
+            <div class="tool-tag">Germany · Hybrid PDF</div>
+            <div class="tool-title">ZUGFeRD 2.3 PDF/A-3 Generator</div>
+            <p class="tool-desc">Generate a viewable PDF/A-3b invoice with embedded <code>factur-x.xml</code> and XMP locally.</p>
+          </a>
+          <a class="tool-card" href="./tools/peppol-ubl-validator.html">
+            <div class="tool-tag">EU · PEPPOL BIS 3.0</div>
+            <div class="tool-title">PEPPOL UBL 2.1 Validator</div>
+            <p class="tool-desc">Validate OASIS UBL 2.1 XML invoices and convert cleanly between CII and UBL syntaxes.</p>
+          </a>
+          <a class="tool-card" href="./tools/en16931-br-co-15-checker.html">
+            <div class="tool-tag">Tax &amp; Rounding Math</div>
+            <div class="tool-title">BR-CO-15 &amp; BR-S-08 Math Checker</div>
+            <p class="tool-desc">Pinpoint cent-level rounding drift between BT-109, BT-110, BT-112 and auto-recalculate totals.</p>
+          </a>
+          <a class="tool-card" href="./tools/leitweg-id-validator.html">
+            <div class="tool-tag">Germany · Routing</div>
+            <div class="tool-title">Leitweg-ID Format Validator</div>
+            <p class="tool-desc">Validate German public-sector Leitweg-ID structure and BT-10 / BT-133 XML placement.</p>
+          </a>
+          <a class="tool-card" href="./tools/iban-vat-invoice-checker.html">
+            <div class="tool-tag">ISO 13616 &amp; EU VAT</div>
+            <div class="tool-title">IBAN Mod-97 &amp; EU VAT Checker</div>
+            <p class="tool-desc">Offline ISO 13616 Mod-97 IBAN verification, country VAT patterns, and French SIRET Luhn checks.</p>
+          </a>
+          <a class="tool-card" href="./tools/pdfa3-xml-extractor.html">
+            <div class="tool-tag">PDF/A-3 Forensics</div>
+            <div class="tool-title">PDF/A-3 Embedded XML Extractor</div>
+            <p class="tool-desc">Inspect binary Factur-X / ZUGFeRD PDFs and extract embedded <code>factur-x.xml</code> locally.</p>
+          </a>
+          <a class="tool-card" href="./tools/stripe-to-facturx.html">
+            <div class="tool-tag">SaaS Billing Bridge</div>
+            <div class="tool-title">Stripe CSV to Factur-X Batch</div>
+            <p class="tool-desc">Convert Stripe EU invoice CSV exports into compliant Factur-X / UBL files with dry-run preview.</p>
+          </a>
+          <a class="tool-card" href="./tools/shopify-to-zugferd.html">
+            <div class="tool-tag">E-Commerce B2B</div>
+            <div class="tool-title">Shopify CSV to ZUGFeRD Batch</div>
+            <p class="tool-desc">Turn Shopify EU order exports into EN 16931 compliant ZUGFeRD and XRechnung invoices.</p>
+          </a>
+          <a class="tool-card" href="./tools/cii-to-ubl-converter.html">
+            <div class="tool-tag">Syntax Bridge</div>
+            <div class="tool-title">UN/CEFACT CII &harr; UBL 2.1 Converter</div>
+            <p class="tool-desc">Losslessly translate EN 16931 CII XML to PEPPOL UBL 2.1 XML (and back) without cloud upload.</p>
+          </a>
+          <a class="tool-card" href="./tools/csv-to-einvoice-batch.html">
+            <div class="tool-tag">Bulk Operations</div>
+            <div class="tool-title">Bulk CSV E-Invoice Dry-Run</div>
+            <p class="tool-desc">Group multi-line CSV orders, audit every row for compliance errors, and export cleanly.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section id="api" class="band">
+      <div class="wrap">
+        <h2>Deploy Your Own $0 Cloudflare Worker API, CLI &amp; Local MCP</h2>
+        <p class="sec-sub">Run the exact same zero-dependency core on Cloudflare Workers' free tier (100,000 req/day), in CI pipelines (`facturlens validate` exits 1 on violations), or inside Claude Code / Cursor via stdio MCP.</p>
+        <div class="api-grid">
+          <div class="api-card">
+            <div class="tool-tag">Cloudflare Worker REST API ($0/mo Free Tier)</div>
+            <div class="tool-title">Self-Host or Integrate in 60 Seconds</div>
+            <pre><code># Deploy to Cloudflare Workers free tier
+npx wrangler deploy --config worker/wrangler.toml
+
+# Validate a Factur-X PDF/A-3 or XRechnung XML
+curl -X POST https://your-worker.workers.dev/v1/validate \
+  -H "Content-Type: application/xml" \
+  --data-binary @samples/broken_xrechnung.xml
+
+# Generate a hybrid Factur-X PDF/A-3 from JSON
+curl -X POST https://your-worker.workers.dev/v1/generate/facturx \
+  -H "Content-Type: application/json" \
+  -d @order.json --output invoice-facturx.pdf</code></pre>
+          </div>
+          <div class="api-card">
+            <div class="tool-tag">Node CLI &amp; Stdio JSON-RPC 2.0 MCP Server</div>
+            <div class="tool-title">CI Gate &amp; AI-Safe E-Invoice Automation</div>
+            <pre><code># Validate &amp; fail CI on EN 16931 errors
+node bin/facturlens.mjs validate samples/valid_facturx_cii.xml
+
+# Auto-repair math/header gaps &amp; export hybrid PDF/A-3
+node bin/facturlens.mjs repair samples/broken_xrechnung.xml --out fixed.xml
+node bin/facturlens.mjs generate fixed.xml --format facturx --out out.pdf
+
+# Connect 5-tool local MCP (0 cloud leaks)
+node bin/facturlens-mcp.mjs</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="band">
+      <div class="wrap">
+        <h2>Transparent Pricing — Free Offline Validator + One-Time Pro</h2>
+        <p class="sec-sub">No per-invoice tax, no monthly lock-in. Core validation and all 12 browser utilities are publicly available today under MIT.</p>
+        <div class="pricing-grid">
+          <div class="plan">
+            <div>
+              <div class="plan-tag">Community · MIT (Live Now)</div>
+              <div class="plan-price">$0 <span>forever</span></div>
+              <ul>
+                <li>All 12 zero-upload EU e-invoice browser tools</li>
+                <li>Single-invoice EN 16931, XRechnung &amp; PEPPOL UBL validator</li>
+                <li>PDF/A-3 embedded <code>factur-x.xml</code> local extractor</li>
+                <li>Open-source Node CLI, Cloudflare Worker template &amp; MCP server</li>
+              </ul>
+            </div>
+            <a class="btn btn-outline" href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">Get Open-Source Core on GitHub</a>
+          </div>
+
+          <div class="plan featured">
+            <div>
+              <div class="plan-tag">FacturLens Pro · Lifetime License</div>
+              <div class="plan-price">$29 <span>one-time · instant license key</span></div>
+              <ul>
+                <li>Unlimited batch Stripe / Shopify CSV &rarr; hybrid Factur-X PDF/A-3 &amp; XRechnung exports</li>
+                <li>1-click EN 16931 auto-repair with itemized compliance audit trail</li>
+                <li>Commercial Cloudflare Worker REST API license + custom PDF branding templates</li>
+                <li>14-day no-questions-asked refund policy (<a href="./terms.html" style="color:var(--gold);">Terms &amp; Refunds</a>)</li>
+              </ul>
+            </div>
+            <a id="proBuyBtn" class="btn btn-dark" href="mailto:3444170875@qq.com?subject=FacturLens%20Pro%20Lifetime%20(%2429)">Buy Pro License ($29 Lifetime)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <div>FacturLens v0.5.0 · Built by Zhiqiang Li · 100% Local Zero-Upload EN 16931 Engine</div>
+      <div>
+        <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="./privacy.html">Privacy Policy</a> ·
+        <a href="./terms.html">Terms &amp; Refunds</a> ·
+        <a href="./sitemap.xml">Sitemap</a> ·
+        <a href="mailto:3444170875@qq.com">3444170875@qq.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./workbench.js"></script>
+</body>
+</html>

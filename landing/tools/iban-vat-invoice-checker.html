@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline Invoice IBAN Mod-97 &amp; EU VAT ID Checker — FacturLens</title>
+  <meta name="description" content="Run instant ISO 13616 Mod-97 IBAN checksums, EU member-state VAT format checks (DE/FR/NL/BE/IT/ES/AT/PL), and French SIRET Luhn validation on invoices offline." />
+  <style>
+    :root { --paper:#f7f5f0; --card:#fff; --ink:#12151a; --dim:#4c535f; --line:#d8d3c8; --dark:#111418; --dark2:#181d24; --dline:#2a313c; --accent:#1d4ed8; --gold:#8c5e1a; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.55; }
+    .wrap { max-width:980px; margin:0 auto; padding:0 20px; }
+    header { border-bottom:1px solid var(--line); background:var(--paper); padding:14px 0; }
+    .nav { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:13.5px; }
+    .nav a { color:var(--ink); text-decoration:none; font-weight:600; }
+    .kicker { font-family:var(--mono); font-size:11.5px; text-transform:uppercase; color:var(--gold); margin:28px 0 8px; }
+    h1 { font-family:Georgia,serif; font-size:clamp(26px,3.6vw,36px); margin:0 0 10px; line-height:1.18; }
+    .sub { color:var(--dim); font-size:15.5px; margin:0 0 22px; }
+    .wb { background:var(--dark); color:#e6ebf2; border:1px solid #232933; border-radius:4px; padding:18px; margin-bottom:28px; }
+    .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+    button { appearance:none; border:1px solid #354050; background:#1b222c; color:#e2e8f0; font-family:var(--mono); font-size:12px; padding:8px 12px; border-radius:3px; cursor:pointer; }
+    button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+    textarea { width:100%; min-height:190px; background:#0c0f13; color:#dce4ee; border:1px solid var(--dline); border-radius:3px; padding:10px; font-family:var(--mono); font-size:12px; }
+    pre { background:#0c0f13; border:1px solid var(--dline); border-radius:3px; padding:12px; max-height:320px; overflow:auto; font-family:var(--mono); font-size:12px; color:#cbd5e1; white-space:pre-wrap; word-break:break-word; }
+    .status { font-family:var(--mono); font-size:12px; color:#6ee7b7; margin:10px 0; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:20px; margin-bottom:24px; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+    th { font-family:var(--mono); font-size:11.5px; text-transform:uppercase; color:var(--dim); }
+    footer { border-top:1px solid var(--line); padding:22px 0 34px; font-size:13px; color:var(--dim); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+    footer a { color:var(--accent); text-decoration:none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a href="../index.html">&larr; FacturLens Full Workbench</a>
+      <span>0 Bytes Uploaded · Local EN 16931 Engine</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="kicker">ISO 13616 · EU VAT &amp; SIRET</div>
+    <h1>Offline Invoice IBAN Mod-97 &amp; EU VAT ID Checker</h1>
+    <p class="sub">Run instant ISO 13616 Mod-97 IBAN checksums, EU member-state VAT format checks (DE/FR/NL/BE/IT/ES/AT/PL), and French SIRET Luhn validation on invoices offline.</p>
+
+    <section class="wb">
+      <div class="bar">
+        <button id="runBtn" class="primary" type="button">Check IBAN &amp; VAT Checksums</button>
+        <button id="sampleBtn" type="button">Load Built-In Sample</button>
+        <input id="fileIn" type="file" accept=".pdf,.xml,.csv,.txt" style="color:#cbd5e1;font-size:12px;" />
+        <button id="copyBtn" type="button">Copy Output</button>
+      </div>
+      <textarea id="inBox" spellcheck="false"></textarea>
+      <div id="status" class="status">Ready · 100% local in-browser execution</div>
+      <pre id="outBox">Click "Check IBAN &amp; VAT Checksums" or drop a local .pdf / .xml / .csv file above.</pre>
+    </section>
+
+    <section class="card">
+      <h2 style="font-family:Georgia,serif;margin:0 0 12px;font-size:20px;">Enforced Compliance Checks</h2>
+      <table>
+        <thead><tr><th>Rule / Standard</th><th>What FacturLens Verifies Locally</th></tr></thead>
+        <tbody>
+          <tr><td><code>IBAN-MOD97</code></td><td>Rearranges country + check digits and validates mod 97 === 1</td></tr>
+          <tr><td><code>DE / FR VAT</code></td><td>DE + 9 digits; FR + 2 alnum + 9 digits; full EU-27 regex checks</td></tr>
+          <tr><td><code>SIRET Luhn</code></td><td>14-digit French establishment ID validated via Luhn algorithm</td></tr>
+          <tr><td><code>Zero Leakage</code></td><td>Never transmits client IBANs or tax IDs to external APIs</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      <div>FacturLens v0.5.0 · Zero-Upload EU E-Invoice Toolkit</div>
+      <div>
+        <a href="../index.html">Home</a> ·
+        <a href="../privacy.html">Privacy</a> ·
+        <a href="../terms.html">Terms &amp; 14-Day Refund</a> ·
+        <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module">
+    import {
+      inspectInput, parseInvoiceXml, validateEn16931, autoRepairInvoice,
+      generateCiiXml, generateUblXml, generateFacturXPdfA3, extractXmlFromPdfA3,
+      parseOrdersCsv, formatValidationMarkdown, SAMPLES
+    } from "../engine/facturlens.js";
+
+    const MODE = "validate";
+    const SAMPLE_KEY = "brokenXrechnungXml";
+    const inBox = document.getElementById("inBox");
+    const outBox = document.getElementById("outBox");
+    const status = document.getElementById("status");
+    const fileIn = document.getElementById("fileIn");
+
+    function loadSample() {
+      inBox.value = SAMPLES[SAMPLE_KEY] || SAMPLES.brokenXrechnungXml;
+    }
+
+    function runAction(binaryBytes = null, fileName = "") {
+      const t0 = performance.now();
+      try {
+        if (binaryBytes) {
+          const res = inspectInput(binaryBytes, fileName);
+          outBox.textContent = formatValidationMarkdown(res.validation) + "\n--- Extracted XML ---\n" + (res.invoice?.rawXml || "");
+          status.textContent = `Processed ${fileName} locally in ${(performance.now() - t0).toFixed(1)} ms · 0 bytes uploaded`;
+          return;
+        }
+        const raw = inBox.value.trim();
+        if (!raw) return;
+
+        if (MODE === "validate" || MODE === "validate-de") {
+          const inv = parseInvoiceXml(raw);
+          const rep = validateEn16931(inv, { strictGerman: MODE === "validate-de" });
+          outBox.textContent = formatValidationMarkdown(rep);
+        } else if (MODE === "repair") {
+          const inv = parseInvoiceXml(raw);
+          const { repaired, fixes } = autoRepairInvoice(inv);
+          const rep = validateEn16931(repaired, { strictGerman: true });
+          outBox.textContent = "Applied Fixes:\n- " + (fixes.length ? fixes.join("\n- ") : "None needed") + "\n\n" + formatValidationMarkdown(rep) + "\n" + generateCiiXml(repaired, { profile: "XRECHNUNG" });
+        } else if (MODE === "generate-pdf") {
+          const inv = parseInvoiceXml(raw);
+          const { repaired } = autoRepairInvoice(inv);
+          const { pdfBytes, xml, fileName: outName } = generateFacturXPdfA3(repaired);
+          const blob = new Blob([pdfBytes], { type: "application/pdf" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = outName || "facturx-invoice.pdf"; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          outBox.textContent = `Generated ${outName} (${pdfBytes.length} bytes, PDF/A-3b with embedded factur-x.xml).\n\n${xml}`;
+        } else if (MODE === "extract-pdf") {
+          const inv = parseInvoiceXml(raw);
+          const { pdfBytes } = generateFacturXPdfA3(inv);
+          const ext = extractXmlFromPdfA3(pdfBytes);
+          const rep = validateEn16931(parseInvoiceXml(ext.xml));
+          outBox.textContent = `Extracted ${ext.filename} (PDF/A-3 detected: ${ext.pdfA3Detected})\n\n` + formatValidationMarkdown(rep) + "\n" + ext.xml;
+        } else if (MODE === "convert") {
+          const inv = parseInvoiceXml(raw);
+          const outXml = inv.syntax === "CII" ? generateUblXml(inv) : generateCiiXml(inv, { profile: "EN16931" });
+          const rep = validateEn16931(parseInvoiceXml(outXml));
+          outBox.textContent = `Converted ${inv.syntax} -> ${inv.syntax === "CII" ? "UBL 2.1" : "CII"} (Status: ${rep.status})\n\n` + outXml;
+        } else if (MODE === "batch-csv") {
+          const batch = parseOrdersCsv(raw);
+          const lines = [`Detected CSV preset: ${batch.preset} · Invoices: ${batch.invoices.length}`, ""];
+          for (const inv of batch.invoices) {
+            const rep = validateEn16931(inv);
+            lines.push(`- ${inv.id} | ${inv.buyer.name} | ${inv.totals.grandTotal.toFixed(2)} ${inv.currency} | ${rep.status} (${rep.errors.length} errors, ${rep.warnings.length} warnings)`);
+          }
+          if (batch.invoices[0]) {
+            lines.push("", "--- Preview First Generated Factur-X CII XML ---", generateCiiXml(batch.invoices[0], { profile: "EN16931" }));
+          }
+          outBox.textContent = lines.join("\n");
+        }
+        status.textContent = `Completed locally in ${(performance.now() - t0).toFixed(1)} ms · 0 bytes uploaded`;
+      } catch (err) {
+        status.textContent = "Error: " + err.message;
+        outBox.textContent = String(err.stack || err.message);
+      }
+    }
+
+    document.getElementById("sampleBtn").addEventListener("click", () => { loadSample(); runAction(); });
+    document.getElementById("runBtn").addEventListener("click", () => runAction());
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText(outBox.textContent).catch(() => {});
+      status.textContent = "Copied output to clipboard.";
+    });
+    fileIn.addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      if (f.name.toLowerCase().endsWith(".pdf")) {
+        runAction(new Uint8Array(await f.arrayBuffer()), f.name);
+      } else {
+        inBox.value = await f.text();
+        runAction();
+      }
+    });
+
+    loadSample();
+    runAction();
+  </script>
+</body>
+</html>

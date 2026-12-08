@@ -1,0 +1,4 @@
+Invoice ID,Created Date (UTC),Due Date,Currency,Customer Name,Customer Email,Customer Country,Customer Tax ID,Seller Name,Seller Country,Seller VAT ID,Description,Quantity,Unit Price,VAT Rate,Buyer Reference
+in_202601001,2026-01-15 10:30:00,2026-02-14,eur,Studio Grafiek BV,boekhouding@studio-grafiek.example,NL,NL123456789B01,Atelier Lumière SAS,FR,FR44732829320,"Digital archive, January",1,49.90,20,PO-2026-11
+in_202601001,,,,,,,,,,,Processing credits,3,10.05,20,
+in_202601002,2026-01-16 13:05:00,2026-02-15,eur,Bureau Créatif SARL,compta@bureau-creatif.example,FR,,Atelier Lumière SAS,FR,FR44732829320,Design subscription,2,120.00,20,PO-2026-12
