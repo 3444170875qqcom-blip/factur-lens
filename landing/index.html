@@ -323,20 +323,24 @@
         <p class="sec-sub">Run the exact same zero-dependency core on Cloudflare Workers' free tier (100,000 req/day), in CI pipelines (`facturlens validate` exits 1 on violations), or inside Claude Code / Cursor via stdio MCP.</p>
         <div class="api-grid">
           <div class="api-card">
-            <div class="tool-tag">Cloudflare Worker REST API ($0/mo Free Tier)</div>
-            <div class="tool-title">Self-Host or Integrate in 60 Seconds</div>
-            <pre><code># Deploy to Cloudflare Workers free tier
-npx wrangler deploy --config worker/wrangler.toml
+            <div class="tool-tag">Cloudflare Worker REST API ($0/mo Free Tier · Live)</div>
+            <div class="tool-title">Try Public Demo Worker or Self-Host in 60s</div>
+            <p class="tool-desc" style="margin:6px 0 8px;">Unlike the 100% local browser workbench above, calling the optional public demo Worker sends the request body to Cloudflare Workers for stateless in-memory processing (<code>Cache-Control: no-store</code>, no storage, zero outbound calls). Test with sample fixtures from a cloned repo root, or deploy to your own Cloudflare account for private production invoices.</p>
+            <pre><code># 1. Public demo Worker health check
+curl https://facturlens-api.facturlens.workers.dev/health
 
-# Validate a Factur-X PDF/A-3 or XRechnung XML
-curl -X POST https://your-worker.workers.dev/v1/validate \
+# 2. Validate XML (run from cloned repo root, or pass your own file path)
+curl -X POST https://facturlens-api.facturlens.workers.dev/v1/validate \
   -H "Content-Type: application/xml" \
   --data-binary @samples/broken_xrechnung.xml
 
-# Generate a hybrid Factur-X PDF/A-3 from JSON
-curl -X POST https://your-worker.workers.dev/v1/generate/facturx \
-  -H "Content-Type: application/json" \
-  -d @order.json --output invoice-facturx.pdf</code></pre>
+# 3. Generate a hybrid Factur-X PDF/A-3b
+curl -X POST https://facturlens-api.facturlens.workers.dev/v1/generate/facturx \
+  -H "Content-Type: application/xml" \
+  --data-binary @samples/valid_facturx_cii.xml --output invoice-facturx.pdf
+
+# 4. Self-host privately on your own Cloudflare Workers free tier
+npx wrangler deploy --config worker/wrangler.toml</code></pre>
           </div>
           <div class="api-card">
             <div class="tool-tag">Node CLI &amp; Stdio JSON-RPC 2.0 MCP Server</div>

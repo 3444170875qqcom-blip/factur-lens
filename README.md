@@ -32,7 +32,16 @@ The parser detects comma, semicolon, and tab delimiters and supports quoted fiel
 
 ## Cloudflare Worker
 
-The entry point is [worker/index.js](worker/index.js). Run Wrangler with [worker/wrangler.toml](worker/wrangler.toml) to start a local Worker or deploy to your own Cloudflare account. Requests have an 8 MiB body limit. The API supports CORS and sends `Cache-Control: no-store`.
+An optional public free-tier demo deployment is available at `https://facturlens-api.facturlens.workers.dev` (stateless in-memory processing, `Cache-Control: no-store`, zero outbound requests). Note that calling the public demo endpoint sends the request body to Cloudflare Workers; use sample fixtures when testing the public demo, or deploy to your own Cloudflare account for confidential production invoices. The entry point is [worker/index.js](worker/index.js). Run Wrangler with [worker/wrangler.toml](worker/wrangler.toml) to start a local Worker or self-host. Requests have an 8 MiB body limit. The API supports CORS and sends `Cache-Control: no-store`.
+
+```sh
+# Run from the repository root (or replace @samples/... with your own file path)
+curl https://facturlens-api.facturlens.workers.dev/health
+curl -X POST https://facturlens-api.facturlens.workers.dev/v1/validate \
+  -H "Content-Type: application/xml" --data-binary @samples/broken_xrechnung.xml
+curl -X POST https://facturlens-api.facturlens.workers.dev/v1/generate/facturx \
+  -H "Content-Type: application/xml" --data-binary @samples/valid_facturx_cii.xml --output invoice.pdf
+```
 
 | Method and path | Input → output |
 | --- | --- |

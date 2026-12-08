@@ -18,8 +18,9 @@
     <div class="card">
       <h1>Privacy Policy</h1>
       <p><strong>Effective Date:</strong> December 8, 2026 · <strong>Product:</strong> FacturLens (Web Workbench, CLI, MCP Server, and Self-Hosted Worker Template)</p>
-      <h2>1. Zero-Upload Local Execution</h2>
-      <p>All invoice parsing, PDF/A-3 XML extraction, EN 16931 validation, IBAN/VAT checking, CSV batch processing, and PDF/XML generation on the FacturLens static web application run <strong>100% locally inside your browser memory</strong>. Your invoices, VAT numbers, IBANs, customer addresses, and revenue figures are never uploaded to our servers.</p>
+      <h2>1. Zero-Upload Local Execution &amp; Optional Hosted Demo API</h2>
+      <p>All invoice parsing, PDF/A-3 XML extraction, EN 16931 validation, IBAN/VAT checking, CSV batch processing, and PDF/XML generation on the FacturLens static web application, Node CLI, and stdio MCP server run <strong>100% locally inside your browser memory or local machine</strong>. Your invoices, VAT numbers, IBANs, customer addresses, and revenue figures are never uploaded when using the browser workbench, CLI, or MCP.</p>
+      <p>If you explicitly send HTTP requests to the optional public demo Cloudflare Worker (<code>https://facturlens-api.facturlens.workers.dev</code>), request bodies are transmitted to Cloudflare Workers solely for stateless in-memory processing (<code>Cache-Control: no-store</code>, no database or log retention by FacturLens, zero outbound calls). For confidential production invoices, use the local browser/CLI/MCP tools or self-host the Worker in your own Cloudflare account.</p>
       <h2>2. Zero Tracking &amp; Zero Telemetry</h2>
       <p>FacturLens does not load third-party analytics scripts, advertising pixels, tracking cookies, or remote fonts. No telemetry or usage data is transmitted by the web workbench, Node CLI, or stdio MCP server.</p>
       <h2>3. Payments &amp; Support</h2>
