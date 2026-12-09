@@ -386,3 +386,94 @@ test('browser engine entry is byte-identical to source', () => {
   }
 });
 
+function parseStoredZip(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const decoder = new TextDecoder('utf-8');
+  const files = new Map();
+  const offsets = new Map();
+  let pos = 0;
+  while (pos + 4 <= bytes.length && view.getUint32(pos, true) === 0x04034b50) {
+    const startOffset = pos;
+    const flags = view.getUint16(pos + 6, true);
+    const method = view.getUint16(pos + 8, true);
+    const storedCrc = view.getUint32(pos + 14, true);
+    const size = view.getUint32(pos + 18, true);
+    const nameLen = view.getUint16(pos + 26, true);
+    const extraLen = view.getUint16(pos + 28, true);
+    assert.equal(method, 0);
+    assert.equal(flags & 0x0800, 0x0800);
+    const name = decoder.decode(bytes.subarray(pos + 30, pos + 30 + nameLen));
+    const dataStart = pos + 30 + nameLen + extraLen;
+    const data = bytes.subarray(dataStart, dataStart + size);
+    assert.equal(engine.crc32(data), storedCrc, name);
+    files.set(name, data);
+    offsets.set(name, { offset: startOffset, crc: storedCrc, size });
+    pos = dataStart + size;
+  }
+  const cdStart = pos;
+  let cdCount = 0;
+  while (pos + 4 <= bytes.length && view.getUint32(pos, true) === 0x02014b50) {
+    const cdCrc = view.getUint32(pos + 16, true);
+    const cdSize = view.getUint32(pos + 20, true);
+    const nameLen = view.getUint16(pos + 28, true);
+    const extraLen = view.getUint16(pos + 30, true);
+    const commentLen = view.getUint16(pos + 32, true);
+    const localOffset = view.getUint32(pos + 42, true);
+    const name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+    const expected = offsets.get(name);
+    assert.ok(expected, 'central directory references existing file: ' + name);
+    assert.equal(localOffset, expected.offset, 'central directory offset for ' + name);
+    assert.equal(cdCrc, expected.crc, 'central directory crc for ' + name);
+    assert.equal(cdSize, expected.size, 'central directory size for ' + name);
+    pos += 46 + nameLen + extraLen + commentLen;
+    cdCount++;
+  }
+  const cdSize = pos - cdStart;
+  assert.equal(cdCount, files.size);
+  assert.equal(pos, bytes.length - 22);
+  assert.equal(view.getUint32(pos, true), 0x06054b50);
+  assert.equal(view.getUint16(pos + 8, true), files.size);
+  assert.equal(view.getUint16(pos + 10, true), files.size);
+  assert.equal(view.getUint32(pos + 12, true), cdSize);
+  assert.equal(view.getUint32(pos + 16, true), cdStart);
+  return files;
+}
+
+test('buildZipArchive produces valid PKZIP store archives with IEEE CRC-32, case-insensitive deduplication, and sanitization', () => {
+  // Known IEEE 802.3 CRC-32 test vector for ASCII "123456789"
+  assert.equal(engine.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  const archive = engine.buildZipArchive([
+    { name: '../unsafe/./Doc.txt', data: 'Hallo €19.00' },
+    { name: 'unsafe/doc.txt', data: 'duplicate-case' },
+    { name: 'bin/raw.bin', data: new Uint8Array([0, 1, 2, 255]) },
+  ]);
+  const extracted = parseStoredZip(archive);
+  assert.deepEqual([...extracted.keys()], ['unsafe/Doc.txt', 'unsafe/doc-2.txt', 'bin/raw.bin']);
+  assert.equal(new TextDecoder().decode(extracted.get('unsafe/Doc.txt')), 'Hallo €19.00');
+  assert.equal(new TextDecoder().decode(extracted.get('unsafe/doc-2.txt')), 'duplicate-case');
+  assert.deepEqual([...extracted.get('bin/raw.bin')], [0, 1, 2, 255]);
+});
+
+test('buildBatchExportZip packages validated Stripe CSV orders into Factur-X PDF/A-3 + XML + audit ZIP', () => {
+  const result = engine.buildBatchExportZip(engine.SAMPLES.stripeOrdersCsv, { format: 'facturx' });
+  assert.equal(result.summary.exported, 2);
+  assert.equal(result.summary.failed, 0);
+  const extracted = parseStoredZip(result.zipBytes);
+  assert.ok(extracted.has('batch-audit-report.md'));
+  assert.ok(extracted.has('invoices/in_202601001.pdf'));
+  assert.ok(extracted.has('xml/in_202601001-facturx.xml'));
+  assert.ok(extracted.has('invoices/in_202601002.pdf'));
+  const roundtrip = engine.inspectInput(extracted.get('invoices/in_202601001.pdf'));
+  assert.equal(roundtrip.invoice.id, 'in_202601001');
+  assert.equal(roundtrip.validation.valid, true);
+});
+
+test('buildBatchExportZip supports UBL batch export and rejects unsupported formats', () => {
+  const ublZip = engine.buildBatchExportZip(engine.SAMPLES.stripeOrdersCsv, { format: 'ubl' });
+  assert.equal(ublZip.summary.exported, 2);
+  const extracted = parseStoredZip(ublZip.zipBytes);
+  const xmlText = new TextDecoder().decode(extracted.get('xml/in_202601001-ubl.xml'));
+  assert.ok(xmlText.includes('urn:oasis:names:specification:ubl:schema:xsd:Invoice-2'));
+  assert.throws(() => engine.buildBatchExportZip(engine.SAMPLES.stripeOrdersCsv, { format: 'invalid' }), RangeError);
+});
+

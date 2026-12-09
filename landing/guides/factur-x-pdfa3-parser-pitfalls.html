@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why French Factur-X PDF/A-3 Invoices Fail Parser Pipelines (and How to Debug Embedded factur-x.xml Without Uploading Client Data) — FacturLens Guide</title>
+  <meta name="description" content="Production failure modes in French Factur-X PDF/A-3b pipelines: PDF binary parsing traps, mixed-VAT EN 16931 math, SIRET/La Poste checksums, and local offline debugging." />
+  <link rel="canonical" href="https://3444170875qqcom-blip.github.io/factur-lens/guides/factur-x-pdfa3-parser-pitfalls.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Why French Factur-X PDF/A-3 Invoices Fail Parser Pipelines (and How to Debug Embedded factur-x.xml Without Uploading Client Data)" />
+  <meta property="og:description" content="Production failure modes in French Factur-X PDF/A-3b pipelines: PDF binary parsing traps, mixed-VAT EN 16931 math, SIRET/La Poste checksums, and local offline debugging." />
+  <meta property="og:url" content="https://3444170875qqcom-blip.github.io/factur-lens/guides/factur-x-pdfa3-parser-pitfalls.html" />
+  <meta name="theme-color" content="#f5f3ee" />
+  <meta name="color-scheme" content="light" />
+  <link rel="stylesheet" href="../assets/facturlens.css" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Why French Factur-X PDF/A-3 Invoices Fail Parser Pipelines (and How to Debug Embedded factur-x.xml Without Uploading Client Data)","description":"Production failure modes in French Factur-X PDF/A-3b pipelines: PDF binary parsing traps, mixed-VAT EN 16931 math, SIRET/La Poste checksums, and local offline debugging.","datePublished":"2026-12-08","dateModified":"2026-12-09","author":{"@type":"Person","name":"Zhiqiang Li"},"publisher":{"@type":"Organization","name":"FacturLens","url":"https://3444170875qqcom-blip.github.io/factur-lens/"},"mainEntityOfPage":"https://3444170875qqcom-blip.github.io/factur-lens/guides/factur-x-pdfa3-parser-pitfalls.html","keywords":"france, pdf, einvoicing, typescript"}</script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>FacturLens <span class="brand-ver">v0.5</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a class="keep" href="../index.html#workbench">Live Validator</a>
+        <a href="../index.html#tools">12 EU Tools</a>
+        <a href="../index.html#guides">Guides</a>
+        <a class="nav-cta" href="../index.html#pricing">Pro · $29 lifetime</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">FacturLens</a><span aria-hidden="true">/</span><a href="../index.html#guides">Guides</a><span aria-hidden="true">/</span><span aria-current="page">factur-x-pdfa3-parser-pitfalls</span></nav>
+        <div class="kicker"><span class="live-dot" aria-hidden="true"></span>France · Factur-X · PDF/A-3b Forensics</div>
+        <h1>Why French Factur-X PDF/A-3 Invoices Fail Parser Pipelines (and How to Debug Embedded factur-x.xml Without Uploading Client Data)</h1>
+        <p class="meta"><span><strong>Published:</strong> 2026-12-08</span><span><strong>Reading time:</strong> ~5 min</span><span><strong>Verification:</strong> Tested against FacturLens CLI &amp; EN 16931 fixtures</span></p>
+        <article class="legal guide-article">
+<p>France's B2B e-invoicing rollout (PPF / PDP) relies heavily on <strong>Factur-X</strong> — a hybrid PDF/A-3b file carrying an embedded UN/CEFACT CII XML payload (<code>factur-x.xml</code>), harmonized with Germany's ZUGFeRD 2.3.</p>
+<p>In theory, humans read the PDF and machines parse the XML. In practice, invoices that open cleanly in Acrobat or Chrome get rejected by PDP intake pipelines for ugly low-level reasons. While writing the PDF/A-3 extractor and EN 16931 engine (<code>src/lib/pdf.js</code>) for <a href="https://3444170875qqcom-blip.github.io/factur-lens/">FacturLens</a> (an MIT, zero-dependency browser/CLI/Worker workbench — <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub repo</a>), we hit four failure classes over and over.</p>
+<h2>1. Plain PDFs Disguised as Factur-X</h2>
+<p>Half of &quot;my Factur-X failed validation&quot; tickets turn out to be regular PDF 1.4/1.7 exports where someone either dropped the attachment or broke the metadata during a post-processing step (adding a watermark, merging a cover page, or running Ghostscript with the wrong flags).</p>
+<p>A valid Factur-X container needs three separate pieces wired together:</p>
+<ol><li>An embedded file stream in <code>/EF</code> (referenced via <code>/Names</code> <code>/EmbeddedFiles</code>) with filename <code>factur-x.xml</code>.</li><li>An <code>/AF</code> (Associated Files) array in the PDF Catalog pointing to that <code>/Filespec</code>, with <code>/AFRelationship /Alternative</code> or <code>/Data</code>.</li><li>XMP metadata declaring both PDF/A-3 conformance (<code>http://www.aiim.org/pdfa/ns/id/</code> with <code>pdfaid:part=3</code>) and the Factur-X extension schema (<code>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</code> with <code>fx:DocumentFileName=factur-x.xml</code>).</li></ol>
+<p>If a PDF library flattens the file and strips <code>/AF</code> or overwrites the XMP packet, the XML might still sit inside the file as an orphan attachment — and PDP validators will reject it as a non-Factur-X PDF.</p>
+<h2>2. Why Naive Regex Extraction Breaks on Real ERP Exports</h2>
+<p>A tempting shortcut in Node or Python is reading the PDF buffer as <code>latin1</code> and regex-matching <code>&lt;rsm:CrossIndustryInvoice[\s\S]*?&lt;/rsm:CrossIndustryInvoice&gt;</code>. That works on one toy sample and dies immediately on real invoices from Sage, SAP, or LibreOffice.</p>
+<p>Here are the four binary traps we had to handle in <code>src/lib/pdf.js</code>:</p>
+<ul><li><strong><code>FlateDecode</code> streams</strong>: Most ERPs zlib-compress the embedded <code>factur-x.xml</code> stream (<code>/Filter /FlateDecode</code>). There is zero plaintext XML in the raw PDF bytes.</li><li><strong>Indirect <code>/Length</code> references</strong>: Instead of <code>/Length 4812</code>, streaming writers emit <code>/Length 12 0 R</code> when serializing in one pass. You have to resolve object <code>12 0 obj</code> before slicing the stream bytes.</li><li><strong>PDF 1.5+ compressed object streams (<code>/Type /ObjStm</code>)</strong>: Modern generators pack <code>/Filespec</code> and <code>/EmbeddedFile</code> dictionaries inside compressed object streams. Scanning raw bytes for <code>/F (factur-x.xml)</code> finds nothing because the dictionary itself is deflated.</li><li><strong>UTF-16BE hex filenames in <code>/UF</code></strong>: Some generators write <code>/UF &lt;FEFF006600610063007400750072002D0078002E0078006D006C&gt;</code> instead of ASCII <code>(factur-x.xml)</code>. If your parser only checks literal PDF strings, it skips the attachment completely.</li></ul>
+<p>If you are building an intake worker, parse PDF objects cleanly, expand <code>/ObjStm</code> containers, decode UTF-16BE <code>/UF</code> hex strings, and inflate <code>/FlateDecode</code> streams properly (and fail loudly on a corrupt zlib checksum rather than returning partial XML).</p>
+<h2>3. French EN 16931 Quirks: Mixed VAT, Document Allowances/Charges, and SIRET/SIREN</h2>
+<p>Once you actually extract <code>factur-x.xml</code>, French invoices routinely fail EN 16931 arithmetic and party ID rules. Take our valid reference fixture <code>samples/valid_facturx_cii.xml</code> (<strong>Atelier Lumière SAS</strong>, invoice <code>INV-FR-2026-001</code>):</p>
+<ul><li>Line 1: <code>277.35</code> @ <code>20%</code> VAT</li><li>Line 2: <code>165.00</code> @ <code>5.5%</code> VAT</li><li>Document-level allowance (<code>Trade discount</code>): <code>12.35</code> @ <code>20%</code> VAT</li><li>Document-level charge (<code>Freight</code>): <code>14.80</code> @ <code>20%</code> VAT</li><li><code>RoundingAmount</code> (<code>BT-114</code>): <code>0.01</code></li><li><code>TotalPrepaidAmount</code> (<code>BT-113</code>): <code>30.00</code></li></ul>
+<p>Here is where ERP exporters constantly misfire:</p>
+<ul><li><strong><code>BR-S-08</code> (per-rate taxable basis)</strong>: Document-level allowances and charges belong to their respective VAT bucket. For the <code>20%</code> bucket, the basis is <code>277.35 - 12.35 + 14.80 = 279.80</code> (not <code>277.35</code>). The <code>5.5%</code> bucket stays <code>165.00</code>. Total tax basis (<code>BT-109</code>) = <code>444.80</code>.</li><li><strong><code>BR-S-09</code> (per-rate VAT rounding)</strong>: <code>279.80 × 0.20 = 55.96</code>. For <code>5.5%</code>, <code>165.00 × 0.055 = 9.075</code>, which rounds half-up to <code>9.08</code>.</li><li><strong><code>BR-CO-14</code> (total VAT)</strong>: <code>BT-110</code> must equal the sum of the rounded bucket taxes: <code>55.96 + 9.08 = 65.04</code>.</li><li><strong><code>BR-CO-16</code> (due payable)</strong>: <code>GrandTotalAmount</code> (<code>BT-112</code>) is <code>444.80 + 65.04 = 509.84</code>. Apply prepaid and rounding: <code>509.84 - 30.00 + 0.01 = 479.85</code> (<code>BT-115</code>).</li></ul>
+<p>Then come French legal identifiers. ERPs routinely swap <code>schemeID=&quot;0009&quot;</code> (14-digit SIRET, e.g. <code>73282932000074</code>) and <code>schemeID=&quot;0002&quot;</code> (9-digit SIREN, e.g. <code>552081118</code>). Worse, if you enforce a strict 14-digit Luhn checksum on SIRET, you will falsely reject <strong>La Poste</strong>. After La Poste exceeded 99,999 establishments, INSEE introduced an official exception: SIRETs starting with <code>356000000</code> do not satisfy standard Luhn — they validate against <code>sumOfDigits(siret) % 5 === 0</code>.</p>
+<pre><code class="language-js">function validSiret(value) {
+  const id = String(value ?? '').replace(/\s/g, '');
+  if (!/^\d{14}$/.test(id)) return false;
+  const digits = [...id].map(Number);
+  const check = digits.reduce(
+    (total, digit, i) =&gt; total + (i % 2 ? digit : (digit * 2) % 10 + Number(digit &gt;= 5)),
+    0
+  );
+  return (
+    check % 10 === 0 ||
+    (id.startsWith('356000000') &amp;&amp; digits.reduce((total, digit) =&gt; total + digit, 0) % 5 === 0)
+  );
+}</code></pre>
+<h2>4. Stop Uploading Client Invoices to Random Online Validators</h2>
+<p>The worst habit I see on accounting and ops teams is dropping real customer PDFs — packed with IBANs, SIRET/VAT numbers, contact emails, and negotiated unit prices — into random free web validators hosted on mystery servers. Under GDPR, that is an undocumented third-party transfer of financial records.</p>
+<p>You do not need a remote server to unpack and validate Factur-X:</p>
+<ul><li><strong>In-browser, 0 bytes uploaded</strong>: Drop a PDF into the static <a href="https://3444170875qqcom-blip.github.io/factur-lens/">FacturLens workbench</a>. PDF binary parsing, <code>FlateDecode</code> inflation, XMP inspection, and EN 16931 validation all run in local browser memory.</li><li><strong>Offline CLI</strong> (great for local triage and CI):</li></ul>
+<pre><code class="language-bash">$ node bin/facturlens.mjs extract-pdf samples/sample_facturx_pdfa3.pdf --out factur-x.xml
+factur-x.xml
+
+$ node bin/facturlens.mjs validate factur-x.xml
+# FacturLens validation
+
+**PASS (0 errors, 0 warnings)**
+
+- Profile: FACTUR-X
+- Syntax: CII
+- Rules checked: 72</code></pre>
+<ul><li><strong>Self-hosted $0 Cloudflare Worker</strong>: If your backend needs an HTTP endpoint inside your own account, deploy the included Worker (<code>worker/index.js</code>) or test against <code>POST https://facturlens-api.facturlens.workers.dev/v1/validate</code> (<code>Content-Type: application/pdf</code>) without sending client invoices to a third-party SaaS.</li></ul>
+<p>Hybrid PDF/A-3 is a clean format once the plumbing works. Just never trust a regex over raw PDF bytes, keep your VAT math in integer cents, and remember La Poste before your SIRET validator blocks France's postal service.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="sec-no">Tools</div>
+          <div>
+            <h2>Test These Rules Locally in Your Browser</h2>
+            <p class="sec-sub">Zero bytes uploaded. Drop an XML, hybrid PDF/A-3, or CSV fixture directly into the matching tool.</p>
+          </div>
+        </div>
+        <div class="tools-grid related">
+
+          <a class="tool-card" href="../tools/factur-x-validator.html">
+            <div class="tool-tag">France · Factur-X 1.0 · PDF/A-3</div>
+            <div class="tool-title">Offline Factur-X PDF/A-3 &amp; CII XML Validator</div>
+          </a>
+          <a class="tool-card" href="../tools/pdfa3-xml-extractor.html">
+            <div class="tool-tag">PDF/A-3 · Binary Forensics</div>
+            <div class="tool-title">Extract Embedded factur-x.xml from PDF/A-3 Offline</div>
+          </a>
+          <a class="tool-card" href="../tools/zugferd-generator.html">
+            <div class="tool-tag">Germany · ZUGFeRD 2.3 · Hybrid PDF/A-3b</div>
+            <div class="tool-title">Zero-Upload ZUGFeRD 2.3 Hybrid PDF/A-3 Generator</div>
+          </a>
+          <a class="tool-card" href="../tools/stripe-to-facturx.html">
+            <div class="tool-tag">SaaS Billing · Stripe EU Compliance</div>
+            <div class="tool-title">Convert Stripe EU Invoice CSV to Factur-X / UBL Offline</div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="pro-strip">
+          <div>
+            <div class="k">FacturLens Pro · Commercial License &amp; Support</div>
+            <h2>Deploying FacturLens across your finance or ERP team?</h2>
+            <p>The entire engine is free under MIT. FacturLens Pro ($29 once) adds a paid commercial license for up to 3 workstations or deployments, a VAT invoice via Dodo Payments, and direct maintainer email support within 2 business days.</p>
+          </div>
+          <a class="btn btn-gold" href="https://checkout.dodopayments.com/buy/pdt_0Ntdf9NnhmBPGdAphvBwT?quantity=1" target="_blank" rel="noopener">Buy Pro · $29 lifetime <span class="arr" aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <div>FacturLens v0.5.0 · Zero-Upload EU E-Invoice Toolkit</div>
+      <div>
+        <a href="../index.html">Home</a> ·
+        <a href="../privacy.html">Privacy</a> ·
+        <a href="../terms.html">Terms &amp; 14-Day Refund</a> ·
+        <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+  (function () {
+    var h = document.querySelector('header');
+    function s() { if (h) h.classList.toggle('scrolled', window.scrollY > 8); }
+    window.addEventListener('scroll', s, { passive: true }); s();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Debugging German XRechnung 3.0 Rejections: BR-CO-15 Rounding Drift, BR-DE-15 Leitweg-ID Checksums, and Broken IBANs — FacturLens Guide</title>
+  <meta name="description" content="Dissecting three real XRechnung 3.0 / EN 16931 rejection errors—grand total drift, missing BT-10 Leitweg-ID, bad IBAN Mod-97 digits, and float rounding—with exact XML fixes." />
+  <link rel="canonical" href="https://3444170875qqcom-blip.github.io/factur-lens/guides/xrechnung-br-co-15-br-de-15-debugging.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Debugging German XRechnung 3.0 Rejections: BR-CO-15 Rounding Drift, BR-DE-15 Leitweg-ID Checksums, and Broken IBANs" />
+  <meta property="og:description" content="Dissecting three real XRechnung 3.0 / EN 16931 rejection errors—grand total drift, missing BT-10 Leitweg-ID, bad IBAN Mod-97 digits, and float rounding—with exact XML fixes." />
+  <meta property="og:url" content="https://3444170875qqcom-blip.github.io/factur-lens/guides/xrechnung-br-co-15-br-de-15-debugging.html" />
+  <meta name="theme-color" content="#f5f3ee" />
+  <meta name="color-scheme" content="light" />
+  <link rel="stylesheet" href="../assets/facturlens.css" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Debugging German XRechnung 3.0 Rejections: BR-CO-15 Rounding Drift, BR-DE-15 Leitweg-ID Checksums, and Broken IBANs","description":"Dissecting three real XRechnung 3.0 / EN 16931 rejection errors—grand total drift, missing BT-10 Leitweg-ID, bad IBAN Mod-97 digits, and float rounding—with exact XML fixes.","datePublished":"2026-12-08","dateModified":"2026-12-09","author":{"@type":"Person","name":"Zhiqiang Li"},"publisher":{"@type":"Organization","name":"FacturLens","url":"https://3444170875qqcom-blip.github.io/factur-lens/"},"mainEntityOfPage":"https://3444170875qqcom-blip.github.io/factur-lens/guides/xrechnung-br-co-15-br-de-15-debugging.html","keywords":"einvoice, xml, germany, webdev"}</script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>FacturLens <span class="brand-ver">v0.5</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a class="keep" href="../index.html#workbench">Live Validator</a>
+        <a href="../index.html#tools">12 EU Tools</a>
+        <a href="../index.html#guides">Guides</a>
+        <a class="nav-cta" href="../index.html#pricing">Pro · $29 lifetime</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">FacturLens</a><span aria-hidden="true">/</span><a href="../index.html#guides">Guides</a><span aria-hidden="true">/</span><span aria-current="page">xrechnung-br-co-15-br-de-15-debugging</span></nav>
+        <div class="kicker"><span class="live-dot" aria-hidden="true"></span>Germany · XRechnung 3.0 · KoSIT Schematron</div>
+        <h1>Debugging German XRechnung 3.0 Rejections: BR-CO-15 Rounding Drift, BR-DE-15 Leitweg-ID Checksums, and Broken IBANs</h1>
+        <p class="meta"><span><strong>Published:</strong> 2026-12-08</span><span><strong>Reading time:</strong> ~4 min</span><span><strong>Verification:</strong> Tested against FacturLens CLI &amp; EN 16931 fixtures</span></p>
+        <article class="legal guide-article">
+<p>If you ship B2G invoices in Germany, you have probably stared at a bounced ZRE or OZG-RE rejection email at 6:30 PM containing nothing but Schematron rule IDs (<code>BR-CO-15</code>, <code>BR-DE-15</code>) and an XPath three lines long. The XML parses cleanly. The PDF renders properly. The receiving gateway still drops it on the floor.</p>
+<p>While building <a href="https://3444170875qqcom-blip.github.io/factur-lens/">FacturLens</a> (an MIT, zero-dependency EN 16931 validator and Factur-X tool — <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">source on GitHub</a>), we collected the exact ERP export bugs that kept failing KoSIT validation in production. Below is a single test fixture — <code>samples/broken_xrechnung.xml</code>, invoice <code>XR-2026-0042</code> from <strong>Weser Messtechnik GmbH</strong> (<code>DE123456789</code>) to <strong>Amt für Infrastruktur Bremen (Beispiel)</strong> (<code>04011000-1234512345-06</code>) under profile <code>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</code> — that packs three classic failures into one file.</p>
+<h2>Bug 1: €7.00 Total Drift (<code>BR-CO-15</code> / <code>BR-CO-16</code>) and Float Cent Drift (<code>BR-S-08</code> / <code>BR-S-09</code>)</h2>
+<p>The invoice has two standard-rated (19% VAT) lines:</p>
+<ul><li>Line 1: <code>Kalibrierung Drucksensor</code> — qty <code>2</code> × <code>110.55</code> = <code>221.10</code></li><li>Line 2: <code>Prüfprotokoll</code> — qty <code>1</code> × <code>35.00</code> = <code>35.00</code></li></ul>
+<p>Add those up and you get <code>TaxBasisTotalAmount</code> (<code>BT-109</code>) = <code>256.10</code>. At 19% VAT, <code>256.10 × 0.19 = 48.659</code>, which rounds half-up to <code>48.66</code> (<code>BT-110</code>). So <code>GrandTotalAmount</code> (<code>BT-112</code>) and <code>DuePayableAmount</code> (<code>BT-115</code>) must both be <code>304.76</code>.</p>
+<p>Here is what the ERP actually serialized:</p>
+<pre><code class="language-xml">&lt;ram:SpecifiedTradeSettlementHeaderMonetarySummation&gt;
+  &lt;ram:LineTotalAmount&gt;256.1&lt;/ram:LineTotalAmount&gt;
+  &lt;ram:ChargeTotalAmount&gt;0&lt;/ram:ChargeTotalAmount&gt;
+  &lt;ram:AllowanceTotalAmount&gt;0&lt;/ram:AllowanceTotalAmount&gt;
+  &lt;ram:TaxBasisTotalAmount&gt;256.1&lt;/ram:TaxBasisTotalAmount&gt;
+  &lt;ram:TaxTotalAmount currencyID=&quot;EUR&quot;&gt;48.66&lt;/ram:TaxTotalAmount&gt;
+  &lt;ram:GrandTotalAmount&gt;311.76&lt;/ram:GrandTotalAmount&gt;
+  &lt;ram:DuePayableAmount&gt;311.76&lt;/ram:DuePayableAmount&gt;
+&lt;/ram:SpecifiedTradeSettlementHeaderMonetarySummation&gt;</code></pre>
+<p>That €7.00 gap is a textbook ERP bug: someone deleted a €7.00 shipping charge after the header total was cached, or an update hook rewrote line totals without recomputing <code>BT-112</code>. That trips <code>BR-CO-15</code> (<code>BT-112 = BT-109 + BT-110</code>) immediately. Fix <code>BT-112</code> to <code>304.76</code> while forgetting <code>BT-115</code> — and <code>BR-CO-16</code> (<code>BT-115 = BT-112 - BT-113 + BT-114</code>) trips right behind it.</p>
+<p>The subtler cousin of this bug is IEEE 754 floating-point drift on <code>BR-S-08</code> (VAT category taxable basis) and <code>BR-S-09</code> (VAT category tax amount). In JavaScript, <code>0.1 + 0.2 === 0.30000000000000004</code>. Multiply 40 line items in <code>Number</code>, accumulate VAT per line instead of per rate bucket, or hit a binary float boundary like <code>(1.005).toFixed(2)</code> (<code>&quot;1.00&quot;</code> instead of <code>&quot;1.01&quot;</code>), and you drift by €0.01. KoSIT rejects €0.01 drift just as hard as €7.00.</p>
+<p>Store money as integer cents in <code>BigInt</code> and compute percentage math explicitly before rounding half-up:</p>
+<pre><code class="language-js">// Exact half-up VAT on integer cents: basisCents = 25610n, rateBps = 1900n (19.00%)
+function calcVatCents(basisCents, rateBps) {
+  const num = basisCents * rateBps; // scaled by 10_000
+  const half = 5000n;
+  return (num + (num &gt;= 0n ? half : -half)) / 10000n;
+}
+// calcVatCents(25610n, 1900n) === 4866n -&gt; &quot;48.66&quot;</code></pre>
+<p>No binary floats ever touch the monetary summation block.</p>
+<h2>Bug 2: Missing <code>BT-10</code> Even Though the Leitweg-ID Is Right There (<code>BR-DE-15</code> / <code>DE-LEITWEG-01</code>)</h2>
+<p>Look at <code>&lt;ram:ApplicableHeaderTradeAgreement&gt;</code> in <code>XR-2026-0042</code>:</p>
+<pre><code class="language-xml">&lt;ram:ApplicableHeaderTradeAgreement&gt;
+  &lt;!-- Missing &lt;ram:BuyerReference&gt; (BT-10)! --&gt;
+  &lt;ram:SellerTradeParty&gt;
+    &lt;ram:Name&gt;Weser Messtechnik GmbH&lt;/ram:Name&gt;
+    &lt;ram:SpecifiedTaxRegistration&gt;
+      &lt;ram:ID schemeID=&quot;VA&quot;&gt;DE123456789&lt;/ram:ID&gt;
+    &lt;/ram:SpecifiedTaxRegistration&gt;
+  &lt;/ram:SellerTradeParty&gt;
+  &lt;ram:BuyerTradeParty&gt;
+    &lt;ram:Name&gt;Amt für Infrastruktur Bremen (Beispiel)&lt;/ram:Name&gt;
+    &lt;ram:URIUniversalCommunication&gt;
+      &lt;ram:URIID schemeID=&quot;0204&quot;&gt;04011000-1234512345-06&lt;/ram:URIID&gt;
+    &lt;/ram:URIUniversalCommunication&gt;
+  &lt;/ram:BuyerTradeParty&gt;
+&lt;/ram:ApplicableHeaderTradeAgreement&gt;</code></pre>
+<p>The buyer's Leitweg-ID is sitting right inside <code>BuyerTradeParty/URIUniversalCommunication[@schemeID=&quot;0204&quot;]</code> (<code>BT-49</code>), which handles Peppol/electronic addressing. The ERP developer assumed that was enough.</p>
+<p>It is not. XRechnung 3.0 rule <code>BR-DE-15</code> mandates <code>&lt;ram:BuyerReference&gt;</code> (<code>BT-10</code>). German public-sector portals route B2G invoices by <code>BT-10</code>, and <code>DE-LEITWEG-01</code> validates its structure and checksum.</p>
+<p>A Leitweg-ID has three hyphen-separated parts:</p>
+<ol><li><strong>Coarse address (<code>04011000</code>)</strong>: 2-digit federal state (<code>04</code> = Bremen) plus regional/municipality code (valid coarse lengths are 2, 3, 5, 8, 9, or 12 digits).</li><li><strong>Fine address (<code>1234512345</code>)</strong>: optional, up to 30 alphanumeric characters identifying the internal department.</li><li><strong>Check digits (<code>06</code>)</strong>: two-digit ISO/IEC 7064 Mod 97-10 checksum. Strip the hyphens, map <code>A–Z</code> to <code>10–35</code>, and the resulting integer mod 97 must equal <code>1</code>: <code>04011000123451234506n % 97n === 1n</code>.</li></ol>
+<p>If a public-sector buyer gives you <code>04011000-1234512345-06</code>, put it in <code>BT-10</code> as well as <code>BT-49</code>.</p>
+<h2>Bug 3: Placeholder IBAN in <code>IBANID</code>, Real IBAN in <code>ProprietaryID</code> (<code>IBAN-MOD97</code>)</h2>
+<p>Under <code>&lt;ram:SpecifiedTradeSettlementPaymentMeans&gt;</code>:</p>
+<pre><code class="language-xml">&lt;ram:PayeePartyCreditorFinancialAccount&gt;
+  &lt;ram:IBANID&gt;DE00370400440532013000&lt;/ram:IBANID&gt;
+  &lt;ram:ProprietaryID&gt;DE89370400440532013000&lt;/ram:ProprietaryID&gt;
+&lt;/ram:PayeePartyCreditorFinancialAccount&gt;</code></pre>
+<p>Someone left <code>DE00...</code> in <code>IBANID</code> as a template placeholder while the real account (<code>DE89370400440532013000</code>) got mapped into <code>ProprietaryID</code>. Under ISO 13616, IBAN check digits must fall between <code>02</code> and <code>98</code>, and rearranging <code>BBAN + Country + Check</code> into digits must yield <code>mod 97 === 1</code>. <code>DE00</code> fails immediately. Many XSD validators only test regex shape and let <code>DE00370400440532013000</code> straight through to the buyer's AP import, where SEPA payment generation fails a week later.</p>
+<h2>Catching and Fixing All Three Offline in CI</h2>
+<p>Instead of spinning up a JVM KoSIT validator container just to catch broken math and checksums on pull requests, we run FacturLens as a local CLI gate (exit code <code>1</code> on any error):</p>
+<pre><code class="language-bash">$ node bin/facturlens.mjs validate samples/broken_xrechnung.xml --strict-de
+# FacturLens validation
+
+**FAIL (3 errors, 0 warnings)**
+
+- Profile: XRECHNUNG
+- Syntax: CII
+- Rules checked: 81
+
+## Errors
+
+- **BR-CO-15** Grand total must equal tax basis total plus the VAT total. (totals.grandTotal)
+- **IBAN-MOD97** IBAN does not match its country length or ISO 13616 Mod-97 checksum. (payment.iban)
+- **BR-DE-15** XRechnung requires Buyer Reference (BT-10). (buyerReference)
+$ echo $?
+1</code></pre>
+<p>For deterministic auto-repair — useful when cleaning legacy ERP XML before submission — <code>repair</code> only fixes what can be proved from data already inside the document:</p>
+<pre><code class="language-bash">$ node bin/facturlens.mjs repair samples/broken_xrechnung.xml --out fixed_xrechnung.xml
+{
+  &quot;fixes&quot;: [
+    &quot;payment.iban (from recorded account identifier): DE00370400440532013000 → DE89370400440532013000&quot;,
+    &quot;payment.accountId: DE89370400440532013000 → &quot;,
+    &quot;buyerReference (from recorded Leitweg-ID):  → 04011000-1234512345-06&quot;,
+    &quot;totals.grandTotal: 311.76 → 304.76&quot;,
+    &quot;totals.duePayable: 311.76 → 304.76&quot;
+  ],
+  &quot;validation&quot;: {
+    &quot;valid&quot;: true,
+    &quot;status&quot;: &quot;PASS&quot;,
+    &quot;profile&quot;: &quot;XRECHNUNG&quot;,
+    &quot;syntax&quot;: &quot;CII&quot;,
+    &quot;errors&quot;: [],
+    &quot;warnings&quot;: [],
+    &quot;checkedRules&quot;: 81,
+    &quot;summary&quot;: &quot;PASS (0 errors, 0 warnings)&quot;
+  }
+}</code></pre>
+<p>If <code>ProprietaryID</code> did not contain a valid Mod-97 IBAN, <code>repair</code> refuses to touch it — never fabricate account numbers or tax IDs just to turn a red build green.</p>
+<p>You can test your own XRechnung XML directly in browser memory on the <a href="https://3444170875qqcom-blip.github.io/factur-lens/">FacturLens workbench</a>, wire the CLI into GitHub Actions, or <code>POST</code> XML to our free Cloudflare Worker endpoint (<code>https://facturlens-api.facturlens.workers.dev/v1/validate?strictGerman=true</code>). Either way, catch <code>BR-CO-15</code>, <code>BR-DE-15</code>, and <code>DE00</code> IBANs before a municipal portal emails your finance team in German.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="sec-no">Tools</div>
+          <div>
+            <h2>Test These Rules Locally in Your Browser</h2>
+            <p class="sec-sub">Zero bytes uploaded. Drop an XML, hybrid PDF/A-3, or CSV fixture directly into the matching tool.</p>
+          </div>
+        </div>
+        <div class="tools-grid related">
+
+          <a class="tool-card" href="../tools/xrechnung-validator.html">
+            <div class="tool-tag">Germany · XRechnung 3.0 · EN 16931</div>
+            <div class="tool-title">Free Offline German XRechnung 3.0 Validator</div>
+          </a>
+          <a class="tool-card" href="../tools/en16931-br-co-15-checker.html">
+            <div class="tool-tag">EN 16931 · Math &amp; Rounding Diagnostics</div>
+            <div class="tool-title">EN 16931 BR-CO-15 &amp; BR-CO-10 Tax Math Checker</div>
+          </a>
+          <a class="tool-card" href="../tools/leitweg-id-validator.html">
+            <div class="tool-tag">Germany · B2G Public Sector Routing</div>
+            <div class="tool-title">German Leitweg-ID &amp; BT-10 / BT-133 Offline Checker</div>
+          </a>
+          <a class="tool-card" href="../tools/iban-vat-invoice-checker.html">
+            <div class="tool-tag">ISO 13616 · EU VAT &amp; SIRET</div>
+            <div class="tool-title">Offline Invoice IBAN Mod-97 &amp; EU VAT ID Checker</div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="pro-strip">
+          <div>
+            <div class="k">FacturLens Pro · Commercial License &amp; Support</div>
+            <h2>Deploying FacturLens across your finance or ERP team?</h2>
+            <p>The entire engine is free under MIT. FacturLens Pro ($29 once) adds a paid commercial license for up to 3 workstations or deployments, a VAT invoice via Dodo Payments, and direct maintainer email support within 2 business days.</p>
+          </div>
+          <a class="btn btn-gold" href="https://checkout.dodopayments.com/buy/pdt_0Ntdf9NnhmBPGdAphvBwT?quantity=1" target="_blank" rel="noopener">Buy Pro · $29 lifetime <span class="arr" aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <div>FacturLens v0.5.0 · Zero-Upload EU E-Invoice Toolkit</div>
+      <div>
+        <a href="../index.html">Home</a> ·
+        <a href="../privacy.html">Privacy</a> ·
+        <a href="../terms.html">Terms &amp; 14-Day Refund</a> ·
+        <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+  (function () {
+    var h = document.querySelector('header');
+    function s() { if (h) h.classList.toggle('scrolled', window.scrollY > 8); }
+    window.addEventListener('scroll', s, { passive: true }); s();
+  })();
+  </script>
+</body>
+</html>

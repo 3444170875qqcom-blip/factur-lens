@@ -4,30 +4,64 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Privacy Policy — FacturLens</title>
-  <style>
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f7f5f0; color: #12151a; line-height: 1.65; }
-    .wrap { max-width: 780px; margin: 0 auto; padding: 48px 22px; }
-    h1, h2 { font-family: Georgia, serif; }
-    .card { background: #fff; border: 1px solid #d8d3c8; padding: 28px; border-radius: 4px; }
-    a { color: #1d4ed8; }
-  </style>
+  <meta name="theme-color" content="#f5f3ee" />
+  <link rel="stylesheet" href="./assets/facturlens.css" />
 </head>
 <body>
-  <div class="wrap">
-    <p><a href="./index.html">&larr; Back to FacturLens</a></p>
-    <div class="card">
-      <h1>Privacy Policy</h1>
-      <p><strong>Effective Date:</strong> December 8, 2026 · <strong>Product:</strong> FacturLens (Web Workbench, CLI, MCP Server, and Self-Hosted Worker Template)</p>
-      <h2>1. Zero-Upload Local Execution &amp; Optional Hosted Demo API</h2>
-      <p>All invoice parsing, PDF/A-3 XML extraction, EN 16931 validation, IBAN/VAT checking, CSV batch processing, and PDF/XML generation on the FacturLens static web application, Node CLI, and stdio MCP server run <strong>100% locally inside your browser memory or local machine</strong>. Your invoices, VAT numbers, IBANs, customer addresses, and revenue figures are never uploaded when using the browser workbench, CLI, or MCP.</p>
-      <p>If you explicitly send HTTP requests to the optional public demo Cloudflare Worker (<code>https://facturlens-api.facturlens.workers.dev</code>), request bodies are transmitted to Cloudflare Workers solely for stateless in-memory processing (<code>Cache-Control: no-store</code>, no database or log retention by FacturLens, zero outbound calls). For confidential production invoices, use the local browser/CLI/MCP tools or self-host the Worker in your own Cloudflare account.</p>
-      <h2>2. Zero Tracking &amp; Zero Telemetry</h2>
-      <p>FacturLens does not load third-party analytics scripts, advertising pixels, tracking cookies, or remote fonts. No telemetry or usage data is transmitted by the web workbench, Node CLI, or stdio MCP server.</p>
-      <h2>3. Payments &amp; Support</h2>
-      <p>If you purchase a Pro license or contact support via email (<code>3444170875@qq.com</code>), payment processing is handled by our Merchant of Record (Dodo Payments) under their privacy policy. We only retain your email address and license status to deliver your license key and support requests.</p>
-      <h2>4. Contact</h2>
-      <p>Questions or GDPR deletion requests: <a href="mailto:3444170875@qq.com">3444170875@qq.com</a>.</p>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true"></span>FacturLens <span class="brand-ver">v0.5</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a class="keep" href="./index.html#workbench">Live Validator</a>
+        <a href="./index.html#tools">12 EU Tools</a>
+        <a href="./index.html#pricing">Pricing</a>
+        <a class="nav-cta" href="./index.html#pricing">Pro · $29 lifetime</a>
+      </nav>
     </div>
-  </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="./index.html">FacturLens</a><span aria-hidden="true">/</span><span aria-current="page">Privacy Policy</span></nav>
+        <div class="kicker" data-enter style="--d:0"><span class="live-dot" aria-hidden="true"></span>Legal · Zero-upload by design</div>
+        <h1 data-enter style="--d:1">Privacy Policy</h1>
+        <p class="meta" data-enter style="--d:2"><span><strong>Effective Date:</strong> December 8, 2026</span><span><strong>Product:</strong> FacturLens (Web Workbench, CLI, MCP Server, and Self-Hosted Worker Template)</span></p>
+        <article class="legal" data-enter style="--d:3">
+          <h2>1. Zero-Upload Local Execution &amp; Optional Hosted Demo API</h2>
+          <p>All invoice parsing, PDF/A-3 XML extraction, EN 16931 validation, IBAN/VAT checking, CSV batch processing, and PDF/XML generation on the FacturLens static web application, Node CLI, and stdio MCP server run <strong>100% locally inside your browser memory or local machine</strong>. Your invoices, VAT numbers, IBANs, customer addresses, and revenue figures are never uploaded when using the browser workbench, CLI, or MCP.</p>
+          <p>If you explicitly send HTTP requests to the optional public demo Cloudflare Worker (<code>https://facturlens-api.facturlens.workers.dev</code>), request bodies are transmitted to Cloudflare Workers solely for stateless in-memory processing (<code>Cache-Control: no-store</code>, no database or log retention by FacturLens, zero outbound calls). For confidential production invoices, use the local browser/CLI/MCP tools or self-host the Worker in your own Cloudflare account.</p>
+          <h2>2. Zero Tracking &amp; Zero Telemetry</h2>
+          <p>FacturLens does not load third-party analytics scripts, advertising pixels, tracking cookies, or remote fonts. No telemetry or usage data is transmitted by the web workbench, Node CLI, or stdio MCP server.</p>
+          <h2>3. Payments, License Activation &amp; Support</h2>
+          <p>If you purchase a Pro license or contact support via email (<code>3444170875@qq.com</code>), payment processing is handled by our Merchant of Record (Dodo Payments) under their privacy policy. We only retain your email address and license status to deliver your license key and support requests.</p>
+          <p>When you manually click <strong>Activate Key</strong> or <strong>Deactivate Browser</strong> in the optional Pro license panel, your browser sends only your license key and device label to Dodo Payments' public license endpoint (<code>https://live.dodopayments.com/licenses/activate</code> or <code>/deactivate</code>) and stores the activation receipt locally in <code>localStorage</code>. No invoice data is ever included in license requests, and no network call is made on page load.</p>
+          <h2>4. Contact</h2>
+          <p>Questions or GDPR deletion requests: <a href="mailto:3444170875@qq.com">3444170875@qq.com</a>.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <div>FacturLens v0.5.0 · Built by Zhiqiang Li · 100% Local Zero-Upload EN 16931 Engine</div>
+      <div>
+        <a href="./index.html">Home</a> ·
+        <a href="./privacy.html">Privacy Policy</a> ·
+        <a href="./terms.html">Terms &amp; Refunds</a> ·
+        <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="mailto:3444170875@qq.com">3444170875@qq.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+  (function () {
+    var h = document.querySelector('header');
+    function s() { if (h) h.classList.toggle('scrolled', window.scrollY > 8); }
+    window.addEventListener('scroll', s, { passive: true }); s();
+  })();
+  </script>
 </body>
 </html>

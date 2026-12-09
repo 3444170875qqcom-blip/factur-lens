@@ -1,7 +1,14 @@
 import {
-  SAMPLES, autoRepairInvoice, formatValidationMarkdown, generateCiiXml, generateFacturXPdfA3,
+  SAMPLES, autoRepairInvoice, buildBatchExportZip, formatValidationMarkdown, generateCiiXml, generateFacturXPdfA3,
   generateUblXml, inspectInput, parseInvoiceXml, parseOrdersCsv, validateEn16931,
 } from './engine/facturlens.js';
+
+const LICENSE_STORAGE_KEY = 'facturlens_pro_license_v1';
+const DODO_API_BASE = 'https://live.dodopayments.com';
+const ALLOWED_PRO_PRODUCTS = new Set([
+  'pdt_0Ntdf9NnhmBPGdAphvBwT', // FacturLens Pro (Lifetime)
+  'pdt_0NtZr8Dj6ZmlkQDWCvmgj', // SiliconSuite All-in-One (Lifetime)
+]);
 
 const element = id => document.getElementById(id);
 const tabs = [...document.querySelectorAll('.fl-tab[data-mode]')];
@@ -121,10 +128,11 @@ function showBatch(text) {
   renderTable(orders.slice(0, 75).map(({ invoice, report }) => [invoice.id,
     invoice.buyer.name + ' · ' + money(invoice.totals.grandTotal, invoice.currency) + ' · ' + report.status]));
   const preview = orders.find(item => item.report.valid);
-  const report = ['# CSV dry run', '', 'Preset: ' + batch.preset + ' · ' + (orders.length - failed) + '/' + orders.length + ' passed.',
-    ...batch.warnings.map(warning => '- ' + warning), '',
-    ...orders.map(({ invoice, report }) => '- ' + invoice.id + ' · ' + money(invoice.totals.grandTotal, invoice.currency) +
-      ' · ' + report.summary + (report.errors.length ? ' · ' + report.errors.map(error => error.code).join(', ') : ''))];
+  const safeMd = value => String(value ?? '').replace(/[\r\n]+/g, ' ').replace(/[\\\x60<>&*_|]/g, '\\$&');
+  const report = ['# CSV dry run', '', 'Preset: ' + safeMd(batch.preset) + ' · ' + (orders.length - failed) + '/' + orders.length + ' passed.',
+    ...batch.warnings.map(warning => '- ' + safeMd(warning)), '',
+    ...orders.map(({ invoice, report }) => '- ' + safeMd(invoice.id) + ' · ' + money(invoice.totals.grandTotal, invoice.currency) +
+      ' · ' + safeMd(report.summary) + (report.errors.length ? ' · ' + report.errors.map(error => safeMd(error.code)).join(', ') : ''))];
   if (preview) report.push('', 'First valid invoice (CII XML)', '', generateCiiXml(preview.invoice));
   outputText(report.join('\n'));
   return state;
@@ -342,6 +350,171 @@ on('flBtnAutoFix', 'click', () => {
 on('flBtnGenFacturX', 'click', () => generate('facturx'));
 on('flBtnGenXRechnung', 'click', () => generate('xrechnung'));
 on('flBtnGenUbl', 'click', () => generate('ubl'));
+
+function readStoredLicense() {
+  try {
+    const raw = localStorage.getItem(LICENSE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.licenseKey === 'string' && parsed.licenseKey.length >= 6 &&
+      typeof parsed.instanceId === 'string' && parsed.instanceId.length >= 4 &&
+      ALLOWED_PRO_PRODUCTS.has(parsed.productId)
+    ) {
+      return parsed;
+    }
+  } catch { /* ignore storage parse/access errors */ }
+  return null;
+}
+
+function writeStoredLicense(record) {
+  try {
+    if (record) localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify(record));
+    else localStorage.removeItem(LICENSE_STORAGE_KEY);
+  } catch { /* ignore storage quota/private mode errors */ }
+}
+
+function setLicenseStatus(message, isError = false) {
+  const node = element('flLicenseStatus');
+  if (!node) return;
+  node.textContent = message;
+  node.classList.toggle('err', isError);
+}
+
+function syncLicenseUi() {
+  const active = readStoredLicense();
+  const badge = element('flProBadge');
+  const deactivateBtn = element('flBtnDeactivateLicense');
+  const keyInput = element('flLicenseKeyInput');
+  if (badge) {
+    badge.textContent = active ? 'Commercial Seat Active' : 'MIT Community';
+    badge.classList.toggle('active', Boolean(active));
+  }
+  if (deactivateBtn) deactivateBtn.hidden = !active;
+  if (active && keyInput && !keyInput.value) {
+    const k = active.licenseKey;
+    keyInput.value = k.length > 8 ? k.slice(0, 4) + '••••••••' + k.slice(-4) : '••••••••';
+  }
+  if (active) {
+    setLicenseStatus('Commercial seat registered (' + (active.productName || 'FacturLens Pro') + '). All invoice processing runs 100% locally in your browser.', false);
+  }
+}
+
+on('flBtnActivateLicense', 'click', async () => {
+  const keyInput = element('flLicenseKeyInput');
+  const activateBtn = element('flBtnActivateLicense');
+  const key = keyInput?.value.trim() || '';
+  if (!key || key.includes('••')) {
+    setLicenseStatus('Paste the full Dodo Payments license key from your purchase email.', true);
+    return;
+  }
+  if (activateBtn) activateBtn.disabled = true;
+  setLicenseStatus('Verifying license key with live.dodopayments.com…', false);
+  try {
+    const response = await fetch(DODO_API_BASE + '/licenses/activate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ license_key: key, name: 'FacturLens Web Workbench' }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data?.message || data?.error || ('Activation failed (HTTP ' + response.status + ')'));
+    }
+    const productId = data?.product?.product_id || data?.product_id || '';
+    if (!ALLOWED_PRO_PRODUCTS.has(productId)) {
+      // Immediately release the activation slot if this key belongs to another Dodo product.
+      if (data?.id) {
+        await fetch(DODO_API_BASE + '/licenses/deactivate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ license_key: key, license_key_instance_id: data.id }),
+        }).catch(() => {});
+      }
+      throw new Error('This license key belongs to a different product (' + (productId || 'unknown') + '), not FacturLens Pro. Activation slot released.');
+    }
+    if (!data?.id) {
+      throw new Error('Dodo Payments did not return a license instance ID.');
+    }
+    const record = {
+      licenseKey: key,
+      instanceId: data?.id || '',
+      licenseKeyId: data?.license_key_id || '',
+      productId,
+      productName: data?.product?.name || 'FacturLens Pro (Lifetime)',
+      activatedAt: new Date().toISOString(),
+    };
+    writeStoredLicense(record);
+    syncLicenseUi();
+    status('FacturLens Pro license activated on this browser. All invoice processing stays 100% local.', 'PASS');
+  } catch (error) {
+    setLicenseStatus('Activation error: ' + error.message, true);
+  } finally {
+    if (activateBtn) activateBtn.disabled = false;
+  }
+});
+
+on('flBtnDeactivateLicense', 'click', async () => {
+  const active = readStoredLicense();
+  const deactivateBtn = element('flBtnDeactivateLicense');
+  if (!active) return;
+  if (deactivateBtn) deactivateBtn.disabled = true;
+  setLicenseStatus('Releasing activation slot with live.dodopayments.com…', false);
+  try {
+    const response = await fetch(DODO_API_BASE + '/licenses/deactivate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        license_key: active.licenseKey,
+        license_key_instance_id: active.instanceId,
+      }),
+    });
+    // 2xx = deactivated cleanly; 404 = instance already removed remotely.
+    if (!response.ok && response.status !== 404) {
+      const errBody = await response.json().catch(() => ({}));
+      throw new Error(errBody?.message || ('Deactivation failed (HTTP ' + response.status + ')'));
+    }
+    writeStoredLicense(null);
+    const keyInput = element('flLicenseKeyInput');
+    if (keyInput) keyInput.value = '';
+    syncLicenseUi();
+    setLicenseStatus('License deactivated and browser slot released on live.dodopayments.com.', false);
+  } catch (error) {
+    // Keep local record intact so the user retains the instanceId and can retry deactivation.
+    setLicenseStatus('Could not release remote slot (' + error.message + '). Local activation kept so you can retry when online.', true);
+  } finally {
+    if (deactivateBtn) deactivateBtn.disabled = false;
+  }
+});
+
+on('flBtnExportBatchZip', 'click', () => {
+  const started = performance.now();
+  try {
+    const raw = inputText.trim();
+    if (!raw || raw.startsWith('<')) {
+      throw new Error('Load a Stripe, Shopify, or generic CSV in Batch CSV mode first (or click the Stripe CSV sample).');
+    }
+    const format = element('flBatchFormat')?.value || 'facturx';
+    const result = buildBatchExportZip(raw, { format });
+    download(result.zipBytes, result.fileName, 'application/zip');
+    const lines = [
+      '# Batch ZIP exported locally (' + result.fileName + ')',
+      '',
+      '- Format: ' + result.summary.format,
+      '- Preset: ' + result.summary.preset,
+      '- Exported: ' + result.summary.exported + '/' + result.summary.total + ' invoices (' + result.summary.failed + ' skipped)',
+      '- Archive size: ' + result.zipBytes.length.toLocaleString('en-US') + ' bytes (0 bytes uploaded)',
+      '',
+      '## Files in archive',
+      ...result.entries.map(name => '- ' + name),
+    ];
+    outputText(lines.join('\n'));
+    localTime('Exported ' + result.fileName + ' (' + result.summary.exported + ' invoices)', started, result.summary.failed ? 'WARN' : 'PASS');
+  } catch (error) {
+    showError(error, false);
+  }
+});
+
 on('flBtnCopyReport', 'click', async () => {
   try {
     if (!copyText) throw new Error('There is no report or output to copy.');
@@ -351,6 +524,8 @@ on('flBtnCopyReport', 'click', async () => {
     showError(error, false);
   }
 });
+
+syncLicenseUi();
 
 if (input?.value.trim()) setInput(input.value, input.value.trimStart().startsWith('<') ? 'validate' : 'batch');
 else setInput(SAMPLES.brokenXrechnungXml, 'validate');

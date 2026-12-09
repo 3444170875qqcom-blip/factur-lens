@@ -3,7 +3,7 @@
 ## Product Positioning
 - **Name**: FacturLens (`EN 16931` · Factur-X / ZUGFeRD 2.3 PDF/A-3 · German XRechnung 3.0 · PEPPOL UBL 2.1)
 - **Value Prop**: Zero-upload, 100% local European B2B e-invoice validator, auto-repair engine, hybrid PDF/A-3 generator, Stripe/Shopify CSV batch converter, Cloudflare Worker REST API, CLI & stdio MCP server.
-- **Pricing**: Free forever (single-invoice offline validator, XML/PDF/A-3 extractor, live inspector) · Pro Lifetime ($29 one-time, instant license key: batch CSV->Factur-X/UBL/XRechnung export, auto-repair, Cloudflare Worker API & MCP, 14-day refund policy).
+- **Pricing**: Free forever under MIT — the full engine (all 12 browser tools, validation, auto-repair, PDF/A-3 extraction & generation, CSV batch dry-run, CLI, Cloudflare Worker template & stdio MCP) · Pro Lifetime ($29 one-time: paid commercial license for up to 3 workstations or deployments, VAT invoice via Dodo Payments, direct maintainer email support with reply within 2 business days, 14-day refund policy). Pro gates no engine features; there is no license check in code. Do not advertise features that are not implemented (e.g. custom PDF branding).
 
 ## Exact Browser Engine Exports (`landing/engine/facturlens.js`, byte-identical to `src/lib/facturlens.js`)
 ```js

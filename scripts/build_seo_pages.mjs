@@ -3,9 +3,11 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const TOOLS_DIR = path.join(ROOT, "landing", "tools");
+const GUIDES_DIR = path.join(ROOT, "landing", "guides");
 const BASE_URL = "https://3444170875qqcom-blip.github.io/factur-lens";
 
 fs.mkdirSync(TOOLS_DIR, { recursive: true });
+fs.mkdirSync(GUIDES_DIR, { recursive: true });
 
 const PAGES = [
   {
@@ -194,10 +196,27 @@ function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+const MODE_LABEL = {
+  "validate": "Validate · EN 16931",
+  "validate-de": "Validate · strict German rules",
+  "repair": "Check & auto-repair",
+  "generate-pdf": "Generate PDF/A-3b",
+  "extract-pdf": "Extract embedded XML",
+  "convert": "Convert CII ↔ UBL",
+  "batch-csv": "Batch CSV dry-run"
+};
+
+// Shared visual theme lives in landing/assets/facturlens.css (one stylesheet for every page).
+// Element ids (runBtn, sampleBtn, fileIn, copyBtn, inBox, status, outBox) are part of the
+// engine contract below — do not rename them.
 function buildToolHtml(p) {
   const rulesRows = p.rules
-    .map(([code, text]) => `<tr><td><code>${escapeHtml(code)}</code></td><td>${escapeHtml(text)}</td></tr>`)
+    .map(([code, text]) => `<tr><th scope="row"><code>${escapeHtml(code)}</code></th><td>${escapeHtml(text)}</td></tr>`)
     .join("\n          ");
+  const related = PAGES.filter((o) => o.slug !== p.slug)
+    .map((o) => `<a class="tool-card" href="./${o.slug}"><div class="tool-tag">${escapeHtml(o.badge)}</div><div class="tool-title">${escapeHtml(o.title)}</div></a>`)
+    .join("\n          ");
+  const modeLabel = MODE_LABEL[p.mode] || p.mode;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -206,67 +225,126 @@ function buildToolHtml(p) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(p.title)} — FacturLens</title>
   <meta name="description" content="${escapeHtml(p.desc)}" />
-  <style>
-    :root { --paper:#f7f5f0; --card:#fff; --ink:#12151a; --dim:#4c535f; --line:#d8d3c8; --dark:#111418; --dark2:#181d24; --dline:#2a313c; --accent:#1d4ed8; --gold:#8c5e1a; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-    * { box-sizing:border-box; }
-    body { margin:0; background:var(--paper); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.55; }
-    .wrap { max-width:980px; margin:0 auto; padding:0 20px; }
-    header { border-bottom:1px solid var(--line); background:var(--paper); padding:14px 0; }
-    .nav { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:13.5px; }
-    .nav a { color:var(--ink); text-decoration:none; font-weight:600; }
-    .kicker { font-family:var(--mono); font-size:11.5px; text-transform:uppercase; color:var(--gold); margin:28px 0 8px; }
-    h1 { font-family:Georgia,serif; font-size:clamp(26px,3.6vw,36px); margin:0 0 10px; line-height:1.18; }
-    .sub { color:var(--dim); font-size:15.5px; margin:0 0 22px; }
-    .wb { background:var(--dark); color:#e6ebf2; border:1px solid #232933; border-radius:4px; padding:18px; margin-bottom:28px; }
-    .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
-    button { appearance:none; border:1px solid #354050; background:#1b222c; color:#e2e8f0; font-family:var(--mono); font-size:12px; padding:8px 12px; border-radius:3px; cursor:pointer; }
-    button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-    textarea { width:100%; min-height:190px; background:#0c0f13; color:#dce4ee; border:1px solid var(--dline); border-radius:3px; padding:10px; font-family:var(--mono); font-size:12px; }
-    pre { background:#0c0f13; border:1px solid var(--dline); border-radius:3px; padding:12px; max-height:320px; overflow:auto; font-family:var(--mono); font-size:12px; color:#cbd5e1; white-space:pre-wrap; word-break:break-word; }
-    .status { font-family:var(--mono); font-size:12px; color:#6ee7b7; margin:10px 0; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:20px; margin-bottom:24px; }
-    table { width:100%; border-collapse:collapse; font-size:13.5px; }
-    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
-    th { font-family:var(--mono); font-size:11.5px; text-transform:uppercase; color:var(--dim); }
-    footer { border-top:1px solid var(--line); padding:22px 0 34px; font-size:13px; color:var(--dim); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
-    footer a { color:var(--accent); text-decoration:none; }
-  </style>
+  <meta name="theme-color" content="#f5f3ee" />
+  <link rel="stylesheet" href="../assets/facturlens.css" />
 </head>
 <body>
   <header>
     <div class="wrap nav">
-      <a href="../index.html">&larr; FacturLens Full Workbench</a>
-      <span>0 Bytes Uploaded · Local EN 16931 Engine</span>
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>FacturLens <span class="brand-ver">v0.5</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a class="keep" href="../index.html#workbench">Full workbench</a>
+        <a href="../index.html#tools">All 12 tools</a>
+        <a href="../index.html#api">Worker API &amp; MCP</a>
+        <a class="nav-cta" href="../index.html#pricing">Pro · $29 lifetime</a>
+      </nav>
     </div>
   </header>
-  <main class="wrap">
-    <div class="kicker">${escapeHtml(p.badge)}</div>
-    <h1>${escapeHtml(p.title)}</h1>
-    <p class="sub">${escapeHtml(p.desc)}</p>
 
-    <section class="wb">
-      <div class="bar">
-        <button id="runBtn" class="primary" type="button">${escapeHtml(p.cta)}</button>
-        <button id="sampleBtn" type="button">Load Built-In Sample</button>
-        <input id="fileIn" type="file" accept=".pdf,.xml,.csv,.txt" style="color:#cbd5e1;font-size:12px;" />
-        <button id="copyBtn" type="button">Copy Output</button>
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">FacturLens</a><span aria-hidden="true">/</span><a href="../index.html#tools">Tools</a><span aria-hidden="true">/</span><span aria-current="page">${escapeHtml(p.title)}</span></nav>
+        <div class="kicker" data-enter style="--d:0"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(p.badge)}</div>
+        <h1 data-enter style="--d:1">${escapeHtml(p.title)}</h1>
+        <p class="sub" data-enter style="--d:2">${escapeHtml(p.desc)}</p>
+        <ul class="trust" data-enter style="--d:3"><li><b>0 B</b> uploaded</li><li>Runs entirely in this browser tab</li><li>No login · MIT open source</li></ul>
+
+        <section class="wb" aria-label="Offline workbench" data-enter style="--d:4">
+          <div class="wb-top">
+            <div class="wb-id">
+              <div class="wb-title">Offline EN 16931 Engine</div>
+              <span class="chip ok"><span class="live-dot" aria-hidden="true"></span>Local · 0 B uploaded</span>
+            </div>
+            <span class="wb-mode">Mode · ${escapeHtml(modeLabel)}</span>
+          </div>
+          <div class="wb-body">
+            <div class="drop-bar" data-drop>
+              <div class="drop-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 17v-6"/><path d="M9.5 13.5 12 11l2.5 2.5"/></svg>
+              </div>
+              <div class="drop-copy">
+                <strong>Drop a .pdf, .xml or .csv invoice file</strong>
+                <span class="muted">Parsed locally in memory — or</span>
+                <label class="file-pick">choose a file<input id="fileIn" type="file" accept=".pdf,.xml,.csv,.txt" /></label>
+              </div>
+              <div class="bar">
+                <button id="sampleBtn" class="btn-sm" type="button">Load Built-In Sample</button>
+              </div>
+            </div>
+
+            <div class="panel-lbl"><span>Input XML / CSV</span><span class="ok-note">100% client-side · deterministic</span></div>
+            <textarea id="inBox" spellcheck="false" aria-label="Invoice input"></textarea>
+
+            <div class="action-bar compact">
+              <button id="runBtn" class="btn-sm gold lg" type="button">${escapeHtml(p.cta)}</button>
+              <span class="spacer" aria-hidden="true"></span>
+              <button id="copyBtn" class="btn-sm" type="button">Copy Output</button>
+            </div>
+
+            <div id="status" class="status-line" role="status" aria-live="polite">Ready · 100% local in-browser execution</div>
+            <div class="panel-lbl"><span>Output</span></div>
+            <pre id="outBox" class="code-out">Click "${escapeHtml(p.cta)}" or drop a local .pdf / .xml / .csv file above.</pre>
+          </div>
+          <div class="wb-foot">
+            <span>Engine <b>EN 16931 · XRechnung 3.0 · PEPPOL UBL 2.1 · PDF/A-3b</b></span>
+            <span>Network calls during processing <b>0</b></span>
+          </div>
+        </section>
       </div>
-      <textarea id="inBox" spellcheck="false"></textarea>
-      <div id="status" class="status">Ready · 100% local in-browser execution</div>
-      <pre id="outBox">Click "${escapeHtml(p.cta)}" or drop a local .pdf / .xml / .csv file above.</pre>
     </section>
 
-    <section class="card">
-      <h2 style="font-family:Georgia,serif;margin:0 0 12px;font-size:20px;">Enforced Compliance Checks</h2>
-      <table>
-        <thead><tr><th>Rule / Standard</th><th>What FacturLens Verifies Locally</th></tr></thead>
-        <tbody>
+    <section class="band" aria-labelledby="rulesHeading">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="sec-no">§ 01</div>
+          <div>
+            <h2 id="rulesHeading">Enforced Compliance Checks</h2>
+            <p class="sec-sub">Deterministic rules this tool verifies locally, before anything is exported.</p>
+          </div>
+        </div>
+        <div class="rules">
+          <table>
+            <thead><tr><th scope="col">Rule / Standard</th><th scope="col">What FacturLens Verifies Locally</th></tr></thead>
+            <tbody>
           ${rulesRows}
-        </tbody>
-      </table>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
-    <footer>
+    <section class="band" aria-labelledby="moreTools">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="sec-no">§ 02</div>
+          <div>
+            <h2 id="moreTools">More zero-upload EU e-invoice tools</h2>
+            <p class="sec-sub">Every tool runs the same zero-dependency EN 16931 engine in your browser tab.</p>
+          </div>
+        </div>
+        <div class="tools-grid related">
+          ${related}
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="pro-strip">
+          <div>
+            <div class="k">FacturLens Pro · Lifetime License</div>
+            <h2>Need a paid license for procurement?</h2>
+            <p>Pro gives your finance team a paid commercial license, a VAT invoice and direct maintainer support. Same open-source engine, $29 once, 14-day refund.</p>
+          </div>
+          <a class="btn btn-gold" href="../index.html#pricing">See Pro · $29 lifetime <span class="arr" aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
       <div>FacturLens v0.5.0 · Zero-Upload EU E-Invoice Toolkit</div>
       <div>
         <a href="../index.html">Home</a> ·
@@ -274,8 +352,60 @@ function buildToolHtml(p) {
         <a href="../terms.html">Terms &amp; 14-Day Refund</a> ·
         <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub</a>
       </div>
-    </footer>
-  </main>
+    </div>
+  </footer>
+
+  <!-- Presentation-only enhancements: header shadow, drag & drop, status colour. Never changes engine logic. -->
+  <script>
+  (function () {
+    var d = document;
+    var header = d.querySelector('header');
+    function onScroll() { if (header) header.classList.toggle('scrolled', window.scrollY > 8); }
+    window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+    var status = d.getElementById('status');
+    var out = d.getElementById('outBox');
+    var picker = d.getElementById('fileIn');
+    var zone = d.querySelector('[data-drop]');
+
+    function grade() {
+      var s = status.textContent || '';
+      var o = (out && out.textContent) || '';
+      var st = '';
+      if (s.indexOf('Error') === 0) st = 'FAIL';
+      else if (s.indexOf('Completed') === 0 || s.indexOf('Processed') === 0) {
+        if (o.indexOf('## Errors') > -1 || o.indexOf('FAIL') > -1) st = 'FAIL';
+        else if (o.indexOf('## Warnings') > -1 || o.indexOf('WARN') > -1) st = 'WARN';
+        else st = 'PASS';
+      }
+      status.setAttribute('data-status', st);
+    }
+    if (status && 'MutationObserver' in window) {
+      new MutationObserver(grade).observe(status, { childList: true, characterData: true, subtree: true });
+    }
+
+    if (zone && picker) {
+      zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('dragover'); });
+      zone.addEventListener('dragleave', function (e) { if (!zone.contains(e.relatedTarget)) zone.classList.remove('dragover'); });
+      zone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        zone.classList.remove('dragover');
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || !files.length) return;
+        try {
+          picker.files = files;
+          picker.dispatchEvent(new Event('change', { bubbles: true }));
+        } catch (err) {
+          if (status) status.textContent = 'Error: this browser blocked the drop. Use "choose a file" instead.';
+        }
+      });
+      zone.addEventListener('click', function (e) {
+        if (e.target.closest('button, label, input, a')) return;
+        picker.click();
+      });
+    }
+  })();
+  </script>
 
   <script type="module">
     import {
@@ -300,7 +430,10 @@ function buildToolHtml(p) {
       try {
         if (binaryBytes) {
           const res = inspectInput(binaryBytes, fileName);
-          outBox.textContent = formatValidationMarkdown(res.validation) + "\\n--- Extracted XML ---\\n" + (res.invoice?.rawXml || "");
+          const rep = MODE === "validate-de"
+            ? validateEn16931(res.invoice, { strictGerman: true })
+            : res.validation;
+          outBox.textContent = formatValidationMarkdown(rep) + "\\n--- Extracted XML ---\\n" + (res.invoice?.rawXml || "");
           status.textContent = \`Processed \${fileName} locally in \${(performance.now() - t0).toFixed(1)} ms · 0 bytes uploaded\`;
           return;
         }
@@ -385,11 +518,284 @@ for (const page of PAGES) {
   fs.writeFileSync(path.join(TOOLS_DIR, page.slug), buildToolHtml(page), "utf8");
 }
 
+function parseFrontmatter(md) {
+  const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+  if (!m) return { meta: {}, body: md };
+  const meta = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const idx = line.indexOf(":");
+    if (idx < 0) continue;
+    const key = line.slice(0, idx).trim();
+    const val = line.slice(idx + 1).trim().replace(/^"(.*)"$/, "$1");
+    meta[key] = val;
+  }
+  return { meta, body: m[2].trim() };
+}
+
+function renderInlineMarkdown(text) {
+  const placeholders = [];
+  let s = text.replace(/`([^`]+)`/g, (_, code) => {
+    const token = `\x00CODE${placeholders.length}\x00`;
+    placeholders.push(`<code>${escapeHtml(code)}</code>`);
+    return token;
+  });
+  s = escapeHtml(s);
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, href) => {
+    const ext = href.startsWith(BASE_URL) ? "" : ' target="_blank" rel="noopener"';
+    return `<a href="${href}"${ext}>${label}</a>`;
+  });
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  return s.replace(/\x00CODE(\d+)\x00/g, (_, i) => placeholders[Number(i)]);
+}
+
+function markdownToHtml(md) {
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+
+    if (line.startsWith("```")) {
+      const lang = line.slice(3).trim();
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith("```")) {
+        buf.push(lines[i]);
+        i++;
+      }
+      i++;
+      const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
+      out.push(`<pre><code${cls}>${escapeHtml(buf.join("\n"))}</code></pre>`);
+      continue;
+    }
+
+    const h3 = line.match(/^###\s+(.+)$/);
+    if (h3) { out.push(`<h3>${renderInlineMarkdown(h3[1])}</h3>`); i++; continue; }
+    const h2 = line.match(/^##\s+(.+)$/);
+    if (h2) { out.push(`<h2>${renderInlineMarkdown(h2[1])}</h2>`); i++; continue; }
+
+    if (line.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+      const splitRow = r => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+      const headers = splitRow(line);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+        bodyRows.push(splitRow(lines[i]));
+        i++;
+      }
+      out.push(
+        `<table><thead><tr>${headers.map(h => `<th>${renderInlineMarkdown(h)}</th>`).join("")}</tr></thead><tbody>` +
+        bodyRows.map(r => `<tr>${r.map(c => `<td>${renderInlineMarkdown(c)}</td>`).join("")}</tr>`).join("") +
+        `</tbody></table>`
+      );
+      continue;
+    }
+
+    if (line.startsWith("> ")) {
+      const q = [];
+      while (i < lines.length && lines[i].startsWith("> ")) {
+        q.push(lines[i].slice(2));
+        i++;
+      }
+      out.push(`<blockquote><p>${renderInlineMarkdown(q.join(" "))}</p></blockquote>`);
+      continue;
+    }
+
+    if (/^-\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^-\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^-\s+/, ""));
+        i++;
+      }
+      out.push(`<ul>${items.map(it => `<li>${renderInlineMarkdown(it)}</li>`).join("")}</ul>`);
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\d+\.\s+/, ""));
+        i++;
+      }
+      out.push(`<ol>${items.map(it => `<li>${renderInlineMarkdown(it)}</li>`).join("")}</ol>`);
+      continue;
+    }
+
+    const para = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !lines[i].startsWith("```") &&
+      !lines[i].startsWith("## ") &&
+      !lines[i].startsWith("### ") &&
+      !lines[i].startsWith("> ") &&
+      !/^-\s+/.test(lines[i]) &&
+      !/^\d+\.\s+/.test(lines[i])
+    ) {
+      para.push(lines[i].trim());
+      i++;
+    }
+    out.push(`<p>${renderInlineMarkdown(para.join(" "))}</p>`);
+  }
+
+  return out.join("\n");
+}
+
+const GUIDES = [
+  {
+    src: path.join(ROOT, "launch", "posts", "01-xrechnung-br-co-15-br-de-15-debugging.md"),
+    slug: "xrechnung-br-co-15-br-de-15-debugging.html",
+    kicker: "Germany · XRechnung 3.0 · KoSIT Schematron",
+    datePublished: "2026-12-08",
+    relatedTools: ["xrechnung-validator.html", "en16931-br-co-15-checker.html", "leitweg-id-validator.html", "iban-vat-invoice-checker.html"],
+  },
+  {
+    src: path.join(ROOT, "launch", "posts", "02-factur-x-pdfa3-parser-pitfalls.md"),
+    slug: "factur-x-pdfa3-parser-pitfalls.html",
+    kicker: "France · Factur-X · PDF/A-3b Forensics",
+    datePublished: "2026-12-08",
+    relatedTools: ["factur-x-validator.html", "pdfa3-xml-extractor.html", "zugferd-generator.html", "stripe-to-facturx.html"],
+  },
+];
+
+function buildGuideHtml(guide) {
+  const rawMd = fs.readFileSync(guide.src, "utf8");
+  const { meta, body } = parseFrontmatter(rawMd);
+  const title = meta.title || guide.slug;
+  const desc = meta.description || "";
+  const canonical = `${BASE_URL}/guides/${guide.slug}`;
+  const articleHtml = markdownToHtml(body);
+  const wordCount = body.split(/\s+/).filter(Boolean).length;
+  const readMins = Math.max(3, Math.round(wordCount / 220));
+  const relatedCards = guide.relatedTools
+    .map(slug => PAGES.find(p => p.slug === slug))
+    .filter(Boolean)
+    .map(p => `
+          <a class="tool-card" href="../tools/${p.slug}">
+            <div class="tool-tag">${escapeHtml(p.badge)}</div>
+            <div class="tool-title">${escapeHtml(p.title)}</div>
+          </a>`).join("");
+  const jsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: title,
+    description: desc,
+    datePublished: guide.datePublished,
+    dateModified: "2026-12-09",
+    author: { "@type": "Person", name: "Zhiqiang Li" },
+    publisher: { "@type": "Organization", name: "FacturLens", url: `${BASE_URL}/` },
+    mainEntityOfPage: canonical,
+    keywords: meta.tags || "EN 16931, e-invoice",
+  }).replace(/</g, "\\u003c");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)} — FacturLens Guide</title>
+  <meta name="description" content="${escapeHtml(desc)}" />
+  <link rel="canonical" href="${canonical}" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(desc)}" />
+  <meta property="og:url" content="${canonical}" />
+  <meta name="theme-color" content="#f5f3ee" />
+  <meta name="color-scheme" content="light" />
+  <link rel="stylesheet" href="../assets/facturlens.css" />
+  <script type="application/ld+json">${jsonLd}</script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>FacturLens <span class="brand-ver">v0.5</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a class="keep" href="../index.html#workbench">Live Validator</a>
+        <a href="../index.html#tools">12 EU Tools</a>
+        <a href="../index.html#guides">Guides</a>
+        <a class="nav-cta" href="../index.html#pricing">Pro · $29 lifetime</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">FacturLens</a><span aria-hidden="true">/</span><a href="../index.html#guides">Guides</a><span aria-hidden="true">/</span><span aria-current="page">${escapeHtml(guide.slug.replace(/\.html$/, ""))}</span></nav>
+        <div class="kicker"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(guide.kicker)}</div>
+        <h1>${escapeHtml(title)}</h1>
+        <p class="meta"><span><strong>Published:</strong> ${guide.datePublished}</span><span><strong>Reading time:</strong> ~${readMins} min</span><span><strong>Verification:</strong> Tested against FacturLens CLI &amp; EN 16931 fixtures</span></p>
+        <article class="legal guide-article">
+${articleHtml}
+        </article>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="sec-no">Tools</div>
+          <div>
+            <h2>Test These Rules Locally in Your Browser</h2>
+            <p class="sec-sub">Zero bytes uploaded. Drop an XML, hybrid PDF/A-3, or CSV fixture directly into the matching tool.</p>
+          </div>
+        </div>
+        <div class="tools-grid related">
+${relatedCards}
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="pro-strip">
+          <div>
+            <div class="k">FacturLens Pro · Commercial License &amp; Support</div>
+            <h2>Deploying FacturLens across your finance or ERP team?</h2>
+            <p>The entire engine is free under MIT. FacturLens Pro ($29 once) adds a paid commercial license for up to 3 workstations or deployments, a VAT invoice via Dodo Payments, and direct maintainer email support within 2 business days.</p>
+          </div>
+          <a class="btn btn-gold" href="https://checkout.dodopayments.com/buy/pdt_0Ntdf9NnhmBPGdAphvBwT?quantity=1" target="_blank" rel="noopener">Buy Pro · $29 lifetime <span class="arr" aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <div>FacturLens v0.5.0 · Zero-Upload EU E-Invoice Toolkit</div>
+      <div>
+        <a href="../index.html">Home</a> ·
+        <a href="../privacy.html">Privacy</a> ·
+        <a href="../terms.html">Terms &amp; 14-Day Refund</a> ·
+        <a href="https://github.com/3444170875qqcom-blip/factur-lens" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+  (function () {
+    var h = document.querySelector('header');
+    function s() { if (h) h.classList.toggle('scrolled', window.scrollY > 8); }
+    window.addEventListener('scroll', s, { passive: true }); s();
+  })();
+  </script>
+</body>
+</html>
+`;
+}
+
+for (const guide of GUIDES) {
+  fs.writeFileSync(path.join(GUIDES_DIR, guide.slug), buildGuideHtml(guide), "utf8");
+}
+
 const sitemapUrls = [
   `${BASE_URL}/`,
   `${BASE_URL}/privacy.html`,
   `${BASE_URL}/terms.html`,
-  ...PAGES.map((p) => `${BASE_URL}/tools/${p.slug}`)
+  ...PAGES.map((p) => `${BASE_URL}/tools/${p.slug}`),
+  ...GUIDES.map((g) => `${BASE_URL}/guides/${g.slug}`),
 ];
 
 const sitemapXml = [
@@ -401,4 +807,4 @@ const sitemapXml = [
 ].join("\n");
 
 fs.writeFileSync(path.join(ROOT, "landing", "sitemap.xml"), sitemapXml, "utf8");
-console.log(`Generated ${PAGES.length} pSEO tool pages + sitemap.xml (${sitemapUrls.length} URLs).`);
+console.log(`Generated ${PAGES.length} pSEO tool pages + ${GUIDES.length} guides + sitemap.xml (${sitemapUrls.length} URLs).`);
