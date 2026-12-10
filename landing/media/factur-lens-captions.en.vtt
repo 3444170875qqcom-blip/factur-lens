@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+Your XRechnung bounced again, and every online validator wants the file uploaded first.
+
+00:00:05.000 --> 00:00:11.000
+FacturLens checks XRechnung 3.0, Factur-X and PEPPOL UBL inside this browser tab. Zero bytes leave it.
+
+00:00:11.000 --> 00:00:18.000
+Load the broken sample. It flags the BR-CO-15 total, the missing BR-DE-15 Leitweg-ID, and an IBAN failing Mod-97.
+
+00:00:18.000 --> 00:00:24.000
+Auto-Fix recomputes the totals, restores the Leitweg-ID, and the hybrid Factur-X PDF/A-3 downloads.
+
+00:00:24.000 --> 00:00:30.000
+Stripe CSV batches zip locally. Same engine: CLI, Cloudflare Worker, MCP server.
+
+00:00:30.000 --> 00:00:35.000
+MIT, nothing held back. Pro is $29, once, if procurement needs a VAT invoice.

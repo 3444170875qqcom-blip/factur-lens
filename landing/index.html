@@ -66,6 +66,30 @@
           <div><div class="k">CI gate</div><div class="v">Node CLI</div><div class="d">Exits 1 on EN 16931 violations</div></div>
           <div><div class="k">AI agents</div><div class="v">stdio MCP</div><div class="d">5 local tools, 0 cloud leaks</div></div>
         </div>
+      
+        <figure class="vd" data-vd
+                data-poster="./media/factur-lens-poster.webp"
+                data-loop-webm="./media/factur-lens-loop.webm"
+                data-loop-mp4="./media/factur-lens-loop.mp4"
+                data-full="./media/factur-lens-demo-35s.mp4"
+                data-vtt="./media/factur-lens-captions.en.vtt">
+          <div class="vd-frame">
+            <video class="vd-loop" muted loop playsinline preload="none"
+                   width="1280" height="720" disablepictureinpicture
+                   aria-hidden="true" tabindex="-1"></video>
+            <button class="vd-play" type="button" aria-haspopup="dialog"
+                    aria-label="Play the 35-second FacturLens demo with sound">
+              <span class="vd-play-ico" aria-hidden="true"></span>
+              <span class="vd-play-txt">Watch 35 s demo <small>with sound</small></span>
+            </button>
+            <span class="vd-chip" aria-hidden="true">Recorded on this page · 0 B uploaded</span>
+          </div>
+          <figcaption class="vd-cap">
+            <span class="vd-cap-k">§ 00 · Demo</span>
+            Broken XRechnung sample &rarr; 1-click repair &rarr; hybrid Factur-X PDF/A-3 &amp; Stripe CSV ZIP, all in this tab.
+          </figcaption>
+          <noscript><a class="vd-noscript" href="./media/factur-lens-demo-35s.mp4">Download the 35 s demo (MP4)</a></noscript>
+        </figure>
       </div>
     </section>
 
@@ -381,7 +405,7 @@ node bin/facturlens-mcp.mjs</code></pre>
                 <li class="plus-head">Everything in Community, plus</li>
                 <li>Paid commercial license for up to 3 workstations or deployments</li>
                 <li>VAT invoice from our merchant of record (Dodo Payments) for accounts payable</li>
-                <li>Direct email support from the maintainer, reply within 2 business days</li>
+                <li>12 months of direct email support from the maintainer, aiming to reply within 2 business days</li>
                 <li>Funds rule updates as XRechnung and EN 16931 change</li>
                 <li>14-day no-questions-asked refund (<a class="inline" href="./terms.html">Terms &amp; Refunds</a>)</li>
               </ul>
@@ -416,7 +440,7 @@ node bin/facturlens-mcp.mjs</code></pre>
                 <tr><td>Commercial use under the MIT license</td><td class="c"><span class="yes" aria-label="Included"></span></td><td class="c pro-col"><span class="yes" aria-label="Included"></span></td></tr>
                 <tr><td>Paid commercial license (up to 3 workstations or deployments)</td><td class="c"><span class="no" aria-label="Not included"></span></td><td class="c pro-col"><span class="yes" aria-label="Included"></span></td></tr>
                 <tr><td>VAT invoice for accounts payable</td><td class="c"><span class="no" aria-label="Not included"></span></td><td class="c pro-col"><span class="yes" aria-label="Included"></span></td></tr>
-                <tr><td>Direct maintainer email support (reply within 2 business days)</td><td class="c"><span class="no" aria-label="Not included"></span></td><td class="c pro-col"><span class="yes" aria-label="Included"></span></td></tr>
+                <tr><td>12 months of direct maintainer email support (aims to reply within 2 business days)</td><td class="c"><span class="no" aria-label="Not included"></span></td><td class="c pro-col"><span class="yes" aria-label="Included"></span></td></tr>
                 <tr><td>Price</td><td class="c"><strong>$0</strong></td><td class="c pro-col"><strong>$29 once</strong></td></tr>
               </tbody>
             </table>
@@ -504,5 +528,14 @@ node bin/facturlens-mcp.mjs</code></pre>
   })();
   </script>
   <script type="module" src="./workbench.js"></script>
+
+  <dialog class="vd-modal" aria-label="FacturLens demo video">
+    <form method="dialog" class="vd-modal-bar">
+      <span class="vd-modal-title">FacturLens · 35 s demo</span>
+      <button class="vd-close" value="close" aria-label="Close video">Close <kbd>Esc</kbd></button>
+    </form>
+    <video class="vd-full" controls playsinline preload="none" width="1280" height="720"></video>
+  </dialog>
+  <script src="./assets/video-dock.js" defer></script>
 </body>
 </html>
