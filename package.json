@@ -8,6 +8,31 @@
     "facturlens": "./bin/facturlens.mjs",
     "facturlens-mcp": "./bin/facturlens-mcp.mjs"
   },
+  "files": [
+    "bin/",
+    "src/",
+    "worker/",
+    "README.md",
+    "LICENSE"
+  ],
+  "homepage": "https://3444170875qqcom-blip.github.io/factur-lens/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/3444170875qqcom-blip/factur-lens.git"
+  },
+  "keywords": [
+    "en16931",
+    "factur-x",
+    "zugferd",
+    "xrechnung",
+    "peppol",
+    "ubl",
+    "e-invoice",
+    "pdfa3",
+    "cloudflare-workers",
+    "mcp"
+  ],
+  "author": "Zhiqiang Li",
   "scripts": {
     "test": "node tests/test_facturlens.mjs"
   },
